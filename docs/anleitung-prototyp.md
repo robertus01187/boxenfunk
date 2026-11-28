@@ -36,14 +36,17 @@ Ein-/Ausblenden und nur für LMU.
    und Größen. „Automatisch“ nimmt die passende. Zum Einrichten auf der Seite „Voreinstellungen“ bei
    einer Situation **„Bearbeiten“** drücken (oder oben auf der Seite Widgets auswählen), dann
    verschieben und an/aus schalten; danach **„Wieder automatisch wählen“**.
-7. **Standings (Bearbeiten):** „Alle Klassen“ oder „Nur meine Klasse“, zu lange Namen abkürzen oder
-   weich ausblenden, Spaltenbreiten zurücksetzen. Reiter „Animation“: wie die Zeilen beim Überholen
-   die Plätze tauschen (Aus, Gleiten, Gleiten + Aufleuchten, Überblenden) und wie schnell.
-   **Spaltenbreiten:** „Overlay verschieben“ drücken, dann oben rechts am Standings-Widget auf den
-   Bleistift klicken. Jede Spalte bekommt eine gestrichelte Linie am rechten Rand; die Linie mit
-   gedrückter Maustaste ziehen. Schmaler als der Inhalt geht nicht (die Linie wird dann rot).
-   **Relative (Bearbeiten):** Reiter „Animation“ wie bei den Standings.
-   **VE & Sprit (Bearbeiten):** „Nachtanken bis zum Ende“ an/aus und Sicherheitsrunden.
+7. **Bearbeiten (ab 0.8.1):** Jedes Widget hat links Reiter (z. B. Allgemein, Kopfzeile,
+   Farben, Hintergrund) und rechts eine Vorschau mit einem Beispielrennen; jede Änderung ist sofort
+   in der Vorschau und im Spiel zu sehen und wird gespeichert. Bei Bausteinlisten (z. B. Spalten der
+   Standings) Haken setzen = anzeigen, mit der Maus ziehen = Reihenfolge. Farben: Klick auf das
+   Farbfeld, „↺“ stellt die Farbe des Styles wieder her. „Alles zurücksetzen“ stellt das ganze
+   Widget zurück. Standings und Relative haben zusätzlich den Reiter „Animation“ (wie die Zeilen beim
+   Überholen die Plätze tauschen und wie schnell).
+   **Spaltenbreiten der Standings:** „Overlay verschieben“ drücken, dann oben rechts am
+   Standings-Widget auf den Bleistift klicken. Jede Spalte bekommt eine gestrichelte Linie am
+   rechten Rand; die Linie mit gedrückter Maustaste ziehen. Schmaler als der Inhalt geht nicht (die
+   Linie wird dann rot). „Spaltenbreiten zurücksetzen“ steht unter Bearbeiten.
 8. **Einstellungen:** **Style** (design_1, design_2, design_3 = bisheriges Aussehen) für alle
    Overlays, **Beim Zuschauen folgen** (welchem Auto die Overlays folgen, wenn ein Teamkollege
    fährt), **Aufnahme**, **Nach Update suchen**, **Logo-Ordner**, automatische Update-Suche und

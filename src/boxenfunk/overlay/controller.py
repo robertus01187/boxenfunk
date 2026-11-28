@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 from boxenfunk import __version__, updater
 from boxenfunk.core.teamcar import TeamCar, car_label
 from boxenfunk.core.tracker import SessionTracker
-from boxenfunk.overlay import startfenster, system
+from boxenfunk.overlay import options, startfenster, system
 from boxenfunk.overlay.anim import DEFAULT as ANIM_DEFAULT
 from boxenfunk.overlay.base import Overlay
 from boxenfunk.overlay.style import apply_style
@@ -145,25 +145,21 @@ class Controller(QObject):
         for o in self.overlays:
             sw, sh = self.cfg.get("strecken", {}).get(o.key, (1.0, 1.0))
             o.set_stretch(float(sw), float(sh))
+        # Einstellungen je Widget („Bearbeiten“), mit Übernahme der früheren Einzelwerte
+        self._load_widget_opts()
         stand = self.overlays[0]
-        stand.only_my_class = self.cfg.get("standings_klassen") == "meine"
         # Spaltenbreiten (Bleistift im Verschiebe-Modus) und lange Namen
         stand.col_widths = {
             k: float(v)
             for k, v in self.cfg.get("standings_spalten", {}).items()
             if k in stand.DEFAULT_W
         }
-        stand.name_mode = (
-            "ausblenden" if self.cfg.get("standings_namen") == "ausblenden" else "kuerzen"
-        )
         stand.relayout()
         for key in ANIM_WIDGETS:
             a = self._anim_cfg(key)
             self._overlay(key).anim.configure(a["art"], a["tempo"])
         self.enabled = {o.key: self.cfg.get("an", {}).get(o.key, True) for o in self.overlays}
-        energy = self._overlay("energie")
-        energy.show_refuel = bool(self.cfg.get("energie_nachtanken", True))
-        energy.safety_laps = int(self.cfg.get("energie_sicherheitsrunden", 1))
+        self._demo = None  # Beispielrennen für die Vorschau, erst beim ersten Öffnen
         self.has_data = False
         self._place_overlays()
         # Voreinstellungen: beim ersten Start mit der bisherigen Anordnung füllen
@@ -202,6 +198,9 @@ class Controller(QObject):
         self.fast_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.fast_timer.timeout.connect(self.tick_fast)
         self.fast_timer.start(16)
+        # Fenster weg (z. B. Programmende): keine Daten mehr abfragen
+        self.window.destroyed.connect(self.timer.stop)
+        self.window.destroyed.connect(self.fast_timer.stop)
 
     # -- Fenster --
 
@@ -308,6 +307,62 @@ class Controller(QObject):
         if self.game_label.text() != html:
             self.game_label.setText(html)
 
+    # -- Einstellungen je Widget --
+
+    def _load_widget_opts(self) -> None:
+        saved = self.cfg.get("widget_einstellungen", {})
+        for o in self.overlays:
+            mine = dict(saved.get(o.key, {}))
+            # Werte aus Boxenfunk 0.6–0.8 übernehmen, solange es noch keine neuen gibt
+            if o.key == "standings":
+                if "klassen" not in mine and self.cfg.get("standings_klassen") == "meine":
+                    mine["klassen"] = "meine"
+                if "namen" not in mine and self.cfg.get("standings_namen") == "ausblenden":
+                    mine["namen"] = "ausblenden"
+            if o.key == "energie":
+                if "sicherheit" not in mine and "energie_sicherheitsrunden" in self.cfg:
+                    mine["sicherheit"] = self.cfg["energie_sicherheitsrunden"]
+                if "bausteine" not in mine and self.cfg.get("energie_nachtanken") is False:
+                    d = options.defaults(o.OPTIONS)["bausteine"]
+                    mine["bausteine"] = [k for k in d if k != "refuel"]
+            o.set_opts(options.load(o.OPTIONS, mine))
+
+    def set_widget_opt(self, key: str, name: str, value) -> None:
+        """Eine Einstellung eines Widgets ändern (aus dem Einstellfenster), sofort wirksam."""
+        o = self._overlay(key)
+        vals = dict(o.opts)
+        vals[name] = value
+        o.set_opts(vals)
+        self._store_widget_opts(o)
+        d = getattr(self, "widget_dialogs", {}).get(key)
+        if d is not None:
+            d[0].preview.set_opts(o.opts)
+            d[0].pane.refresh()
+
+    def reset_widget_opts(self, key: str) -> None:
+        o = self._overlay(key)
+        o.set_opts(options.defaults(o.OPTIONS))
+        self._store_widget_opts(o)
+        d = getattr(self, "widget_dialogs", {}).get(key)
+        if d is not None:
+            d[0].refresh_controls()
+            d[0].preview.set_opts(o.opts)
+            d[0].pane.refresh()
+
+    def _store_widget_opts(self, o: Overlay) -> None:
+        self.cfg.setdefault("widget_einstellungen", {})[o.key] = options.changed_only(
+            o.OPTIONS, o.opts
+        )
+        self._save()
+
+    def demo(self):
+        """Beispielrennen für die Vorschau (overlay/demo.py), einmal angelegt."""
+        if self._demo is None:
+            from boxenfunk.overlay.demo import DemoRace
+
+            self._demo = DemoRace()
+        return self._demo
+
     def _anim_cfg(self, key: str) -> dict:
         a = dict(ANIM_DEFAULT)
         a.update(self.cfg.get("animation", {}).get(key, {}))
@@ -387,17 +442,6 @@ class Controller(QObject):
             self._switch_preset(situation_of(self.state))
         self._refresh_start()
 
-    def _set_refuel(self) -> None:
-        e = self._overlay("energie")
-        e.show_refuel = self.refuel_cb.isChecked()
-        e.safety_laps = self.safety_box.value()
-        self.cfg["energie_nachtanken"] = e.show_refuel
-        self.cfg["energie_sicherheitsrunden"] = e.safety_laps
-        self._save()
-        e.on_data()
-        e.relayout()
-        e.update()
-
     def _set_spectate(self, _idx: int = 0) -> None:
         self.teamcar.manual = self.spec_box.currentData()
 
@@ -419,21 +463,18 @@ class Controller(QObject):
         self._set_spectate()
 
     def _set_classes(self, key: str) -> None:
-        self.cfg["standings_klassen"] = key
-        st = self.overlays[0]
-        st.only_my_class = key == "meine"
-        st.set_data(st.state, st.tracker)
-        self._save()
-
-    def _set_name_mode(self, _idx: int = 0) -> None:
-        st = self.overlays[0]
-        st.name_mode = self.name_box.currentData()
-        self.cfg["standings_namen"] = st.name_mode
-        st.update()
-        self._save()
+        """Standings: alle Klassen oder nur meine (Kurzweg, wie früher)."""
+        self.set_widget_opt("standings", "klassen", key)
+        d = getattr(self, "widget_dialogs", {}).get("standings")
+        if d is not None:
+            d[0].refresh_controls()
 
     def _reset_columns(self) -> None:
         self.overlays[0].reset_columns()
+        d = getattr(self, "widget_dialogs", {}).get("standings")
+        if d is not None:
+            d[0].preview.col_widths = self.overlays[0].col_widths
+            d[0].preview.relayout()
         self._save()
 
     def _toggle_move(self, on: bool) -> None:

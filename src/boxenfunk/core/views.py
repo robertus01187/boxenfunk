@@ -174,11 +174,16 @@ def race_laps_left(st: RaceState, tr: SessionTracker) -> float | None:
 
 
 def energy_view(
-    st: RaceState, tr: SessionTracker, kind: str, avg_laps: int = 5, safety_laps: int = 1
+    st: RaceState,
+    tr: SessionTracker,
+    kind: str,
+    avg_laps: int = 5,
+    safety_laps: int = 1,
+    plus: int = 1,
 ) -> EnergyView | None:
     """VE- bzw. Sprit-Anzeige. Rechenweg wie TinyPedal (``module_fuel`` und
     ``widget/fuel_energy_saver``): Schätzung = letzte gültige Runde + Abweichung in dieser Runde,
-    Ziel = eine Runde mehr ab dem Stand zu Beginn dieser Runde. Solange es noch keine gültige
+    Ziel = ``plus`` Runden mehr ab dem Stand zu Beginn dieser Runde. Solange es noch keine gültige
     Runde gibt, gilt der Ø der letzten sauberen Runden."""
     p = st.player
     if p is None:
@@ -202,7 +207,7 @@ def energy_view(
     target = allowed = save = None
     if est:
         at_lap_start = level + used_now
-        target = int(round(at_lap_start / est, 1)) + 1
+        target = int(round(at_lap_start / est, 1)) + max(1, plus)
         allowed = at_lap_start / target
         save = est - allowed
     # Nachtanken bis zum Ende (TinyPedal: benötigt = Runden bis Ende × Verbrauch − Stand)
@@ -272,11 +277,14 @@ def _quali_usage(tr: SessionTracker) -> float | None:
     return min(laps, key=lambda lap: lap.lap_time).fuel
 
 
-def fuel_calc_view(st: RaceState, tr: SessionTracker, avg_laps: int = 5) -> FuelCalcView | None:
+def fuel_calc_view(
+    st: RaceState, tr: SessionTracker, avg_laps: int = 5, reserve_laps: float = 0.0
+) -> FuelCalcView | None:
     """Sprit-Rechner nach Roberts Vorlage. Rechenweg wie TinyPedal ``module_fuel``:
     Nachtanken = Runden bis zum Ende × Verbrauch − Tankinhalt; Runden Rest = Tank / Verbrauch.
     Je Zeile ein anderer Verbrauch: Ø der letzten Runden, schnellste Runde, letzte Runde und
-    Ø mit einer Runde weniger. „Fuel at end“ = Rest im Ziel, wenn man die BOX-Menge tankt."""
+    Ø mit einer Runde weniger. „Fuel at end“ = Rest im Ziel, wenn man die BOX-Menge tankt.
+    ``reserve_laps``: so viele Runden Sprit (Ø) kommen als Sicherheit auf die BOX-Menge."""
     p = st.player
     me = st.player_car()
     if p is None or p.fuel is None or me is None:
@@ -297,7 +305,8 @@ def fuel_calc_view(st: RaceState, tr: SessionTracker, avg_laps: int = 5) -> Fuel
     box = None
     need_base = need(base, race_left)
     if need_base is not None:
-        box = float(math.ceil(max(0.0, need_base) - 1e-9))
+        extra = max(0.0, reserve_laps) * (base or 0.0)
+        box = float(math.ceil(max(0.0, need_base + extra) - 1e-9))
     rows = []
     for label, per, laps, show in (
         ("Ø", avg, race_left, True),

@@ -11,6 +11,11 @@ Rechenweg wie im Flaggen-Widget von TinyPedal (GPLv3, github.com/TinyPedal/TinyP
   einer anderen Klasse kommt).
 - Sprit/VE knapp: höchstens 2 Runden Rest.
 - Grün: 3 s nach dem Start (TinyPedal), 5 s nach dem Ende einer Gelbphase (Design).
+- Weiß (letzte Runde, Rennen): Rundenrennen in der vorletzten gezählten Runde; Zeitrennen, wenn
+  die Zeit abgelaufen ist und schon jemand im Ziel ist.
+
+Die Grenzen (Meter, Runden, Sekunden) und „nur im Rennen“ lassen sich einstellen, wie bei
+TinyPedal (``yellow_flag_maximum_range_ahead`` usw.).
 """
 
 from __future__ import annotations
@@ -29,7 +34,7 @@ GREEN_START = 3.0  # s
 GREEN_AFTER_YELLOW = 5.0  # s
 
 # Reihenfolge = Wichtigkeit (oben im Stapel zuerst), wie im Flaggen-Muster
-ORDER = ("ziel", "fcy", "gelb", "blau", "sprit", "pit", "gruen")
+ORDER = ("ziel", "weiss", "fcy", "gelb", "blau", "sprit", "pit", "gruen")
 
 
 @dataclass
@@ -72,6 +77,13 @@ class FlagState:
         self._prev_phase: Phase | None = None
         self._prev_yellow = False
         self._green_until: float | None = None
+        # Einstellungen (Flaggen-Widget)
+        self.yellow_ahead = YELLOW_AHEAD
+        self.yellow_behind = YELLOW_BEHIND
+        self.low_laps = LOW_LAPS
+        self.green_after_yellow = GREEN_AFTER_YELLOW
+        self.yellow_race_only = False
+        self.blue_race_only = False
 
     def update(self, st: RaceState, tr: SessionTracker | None) -> list[Flag]:
         me = st.player_car()
@@ -86,12 +98,15 @@ class FlagState:
             flags.append(Flag("ziel", "ZIEL", f"P{me.class_position} in der Klasse"))
         elif me.dnf:
             flags.append(Flag("ziel", "AUS", ""))
+        elif race and self._last_lap(st, me):
+            flags.append(Flag("weiss", "LETZTE RUNDE", ""))
 
         fcy = st.phase == Phase.GELB
         yellow_shown = fcy
+        yellow_ok = race or not self.yellow_race_only
         if fcy:
             flags.append(Flag("fcy", "GELB", "ganze Strecke"))
-        elif st.sector_yellow and L > 0:
+        elif st.sector_yellow and L > 0 and yellow_ok:
             dist = self._yellow_distance(st, me)
             if dist is not None:
                 yellow_shown = True
@@ -101,7 +116,7 @@ class FlagState:
                     info = f"{'▲' if dist > 0 else '▼'} {abs(dist):.0f} m"
                 flags.append(Flag("gelb", "GELB", info))
 
-        if me.blue_flag:
+        if me.blue_flag and (race or not self.blue_race_only):
             cls, gap = self._blue_from(st, me, race)
             info = cls or ""
             if gap is not None:
@@ -112,7 +127,7 @@ class FlagState:
             low = None
             for kind, label in (("energy", "VE"), ("fuel", "SPRIT")):
                 v = energy_view(st, tr, kind)
-                if v is None or v.laps_left is None or v.laps_left > LOW_LAPS:
+                if v is None or v.laps_left is None or v.laps_left > self.low_laps:
                     continue
                 if low is None or v.laps_left < low[1]:
                     low = (label, v.laps_left)
@@ -127,7 +142,7 @@ class FlagState:
         if race and self._prev_phase == Phase.FORMATION and st.phase == Phase.GRUEN:
             self._green_until = now + GREEN_START
         elif self._prev_yellow and not yellow_now:
-            self._green_until = now + GREEN_AFTER_YELLOW
+            self._green_until = now + self.green_after_yellow
         if yellow_now or (self._green_until is not None and now > self._green_until):
             self._green_until = None
         if self._green_until is not None:
@@ -139,12 +154,19 @@ class FlagState:
         return flags
 
     @staticmethod
-    def _yellow_distance(st: RaceState, me: CarState) -> float | None:
+    def _last_lap(st: RaceState, me: CarState) -> bool:
+        if st.max_laps:
+            return me.laps == st.max_laps - 1
+        if st.time_remaining is not None and st.time_remaining <= 0:
+            return any(c.finished for c in st.cars)
+        return False
+
+    def _yellow_distance(self, st: RaceState, me: CarState) -> float | None:
         L = st.track_length
         if me.speed < SLOW_SPEED and not me.in_garage:
             return 0.0
-        ahead = YELLOW_AHEAD + 1
-        behind = -(YELLOW_BEHIND + 1)
+        ahead = self.yellow_ahead + 1
+        behind = -(self.yellow_behind + 1)
         for c in st.cars:
             if c.car_id == me.car_id or c.in_garage or c.speed >= SLOW_SPEED:
                 continue
@@ -153,9 +175,9 @@ class FlagState:
                 ahead = d
             if behind < d <= 0:
                 behind = d
-        if ahead <= YELLOW_AHEAD:
+        if ahead <= self.yellow_ahead:
             return ahead
-        if behind >= -YELLOW_BEHIND:
+        if behind >= -self.yellow_behind:
             return behind
         return None
 

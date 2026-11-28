@@ -272,7 +272,7 @@ def test_standings_columns_drag_limits_and_save(qtbot, tmp_path: Path):
     assert st.col_width("gap") == lo and lo > 2.0
     st.set_col_width("gap", 99)
     assert st.col_width("gap") == hi
-    ctl.name_box.setCurrentIndex(ctl.name_box.findData("ausblenden"))
+    ctl.set_widget_opt("standings", "namen", "ausblenden")
     assert not st.grab().isNull()
     # Festsetzen beendet den Spalten-Modus und speichert
     ctl.move_btn.setChecked(False)

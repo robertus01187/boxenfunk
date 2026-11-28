@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QWidget
 
 from boxenfunk.core.tracker import SessionTracker
 from boxenfunk.model.race_state import RaceState
+from boxenfunk.overlay import options
 from boxenfunk.overlay.anim import Draw, RowAnimator
 
 FONT_DIR = Path(__file__).with_name("fonts")
@@ -26,6 +27,7 @@ FONT_FILES = {
 }
 _families: dict[str, str] = {}
 _font_style = "Exo2"
+_font_override: str | None = None  # Schrift eines einzelnen Widgets, nur während es zeichnet
 
 
 def _load_family(stem: str) -> str:
@@ -46,8 +48,18 @@ def set_font_style(stem: str) -> None:
 
 
 def font_family() -> str:
-    """Schrift des aktiven Styles (Standard Exo 2 aus dem Design), sonst Segoe UI."""
-    return _load_family(_font_style)
+    """Schrift des aktiven Styles (Standard Exo 2 aus dem Design), sonst Segoe UI.
+
+    Hat das Widget, das gerade zeichnet, eine eigene Schrift gewählt, gilt diese."""
+    return _load_family(_font_override or _font_style)
+
+
+def set_font_override(stem: str | None) -> str | None:
+    """Eigene Schrift eines Widgets setzen (None = Style). Gibt die vorige zurück."""
+    global _font_override
+    prev = _font_override
+    _font_override = stem if stem in FONT_FILES else None
+    return prev
 
 
 def ov_font(px: float, weight: int = 600, italic: bool = False) -> QFont:
@@ -137,10 +149,12 @@ class Overlay(QWidget):
     key = "overlay"
     fast = False  # True = bekommt die schnellen Eingabe-Daten (60-mal pro Sekunde)
     title = "Overlay"
+    OPTIONS: tuple[options.Opt, ...] = options.common_look()  # Einstellungen („Bearbeiten“)
 
     def __init__(self, scale: float = 1.0) -> None:
         super().__init__(None)
         self.scale = scale
+        self.opts: dict = options.defaults(self.OPTIONS)
         self.state: RaceState | None = None
         self.tracker: SessionTracker | None = None
         self._locked = True
@@ -176,6 +190,41 @@ class Overlay(QWidget):
             and self.anim.active(time.monotonic())
         ):
             self._anim_timer.start()
+
+    # -- Einstellungen je Widget --
+
+    def opt(self, key: str):
+        return self.opts.get(key)
+
+    def set_opts(self, vals: dict) -> None:
+        """Neue Einstellungen übernehmen und sofort neu zeichnen."""
+        self.opts = dict(vals)
+        self.apply_opts()
+        if self.state is not None and self.tracker is not None:
+            self.on_data()
+        self.relayout()
+        self.update()
+
+    def apply_opts(self) -> None:
+        """Für Widgets, die Einstellungen in eigene Werte umrechnen."""
+
+    def bg(self, color: QColor, bright: str = "helligkeit") -> QColor:
+        """Hintergrundfarbe mit Deckkraft und Helligkeit dieses Widgets."""
+        c = QColor(color)
+        k = self.opts.get(bright, 100) if bright else 100
+        if k and k != 100:
+            h, s, v, a = c.getHsv()
+            v = int(min(255, max(0, (v if v > 0 else 1) * k / 100)))
+            c = QColor.fromHsv(max(0, h), s, v, a)
+        op = self.opts.get("deckkraft", 100)
+        if op != 100:
+            c.setAlpha(int(c.alpha() * op / 100))
+        return c
+
+    def col(self, key: str, fallback: QColor) -> QColor:
+        """Eigene Farbe aus den Einstellungen, sonst die Farbe des Styles."""
+        v = self.opts.get(key)
+        return QColor(v) if v else fallback
 
     # -- Fenster-Verhalten --
 
@@ -345,13 +394,17 @@ class Overlay(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        if self.state is not None and self.tracker is not None:
-            p.save()
-            self.paint_overlay(p)
-            p.restore()
-            self._anim_kick()
-        else:
-            self.paint_placeholder(p)
+        prev = set_font_override(self.opts.get("schrift"))
+        try:
+            if self.state is not None and self.tracker is not None:
+                p.save()
+                self.paint_overlay(p)
+                p.restore()
+                self._anim_kick()
+            else:
+                self.paint_placeholder(p)
+        finally:
+            set_font_override(prev)
         if not self._locked:
             p.setPen(QPen(YELLOW, 2, Qt.PenStyle.DashLine))
             p.setBrush(Qt.BrushStyle.NoBrush)

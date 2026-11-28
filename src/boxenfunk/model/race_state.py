@@ -112,6 +112,9 @@ class PlayerState:
     brake_temp: list[float] = field(default_factory=list)
     tyre_compound_type: list[int] = field(default_factory=list)  # 0 weich, 1 mittel, 2 hart, 3 nass
     track_limits_points: float | None = None
+    water_temp: float | None = None  # Motor-Wassertemperatur °C
+    oil_temp: float | None = None  # Öltemperatur °C
+    brake_bias: float | None = None  # Bremsbalance vorne in % (wie im Spiel, z. B. 54.0)
     gap_car_ahead: float | None = None  # vom Spiel: Sekunden zum Auto direkt vor mir (Strecke)
     gap_car_behind: float | None = None  # vom Spiel: Sekunden zum Auto direkt hinter mir
     input_time: float | None = None  # Spielzeit des letzten Eingabe-Messpunkts
