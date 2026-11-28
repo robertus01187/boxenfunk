@@ -37,16 +37,71 @@ def test_setting_is_saved_only_when_changed_and_reloaded(qtbot, tmp_path: Path):
     cfg = tmp_path / "cfg.json"
     ctl = Controller(FakeSource(), cfg, tmp_path / "logos")
     qtbot.addWidget(ctl.window)
+    sit = ctl.preset
     ctl.set_widget_opt("delta", "vergleich", "last")
     ctl.set_widget_opt("reifen", "ansicht", "kompakt")
-    saved = json.loads(cfg.read_text())["widget_einstellungen"]
-    assert saved["delta"] == {"vergleich": "last"}
-    assert saved["reifen"] == {"ansicht": "kompakt"}
+
+    def saved(game="lmu", s=sit):
+        return json.loads(cfg.read_text())["spiele"][game]["presets"][s]["einstellungen"]
+
+    assert saved()["delta"] == {"vergleich": "last"}
+    assert saved()["reifen"] == {"ansicht": "kompakt"}
+    # andere Situation und anderes Spiel bleiben unberührt
+    assert saved(s="training" if sit != "training" else "quali").get("delta", {}) == {}
+    assert saved("iracing").get("delta", {}) == {}
     ctl2 = Controller(FakeSource(), cfg, tmp_path / "logos")
     qtbot.addWidget(ctl2.window)
     assert ctl2._overlay("delta").opt("vergleich") == "last"
     ctl2.reset_widget_opts("delta")
-    assert json.loads(cfg.read_text())["widget_einstellungen"]["delta"] == {}
+    assert saved()["delta"] == {}
+
+
+def test_settings_per_game_and_situation(qtbot, tmp_path: Path):
+    """Wie im Entwurf: je Spiel und Situation eigene Einstellungen und an/aus."""
+    cfg = tmp_path / "cfg.json"
+    ctl = Controller(FakeSource(), cfg, tmp_path / "logos")
+    qtbot.addWidget(ctl.window)
+    ctl._switch_preset("rennen", "lmu")
+    # Änderung für iRacing/Quali wirkt nicht auf das laufende LMU-Rennen
+    ctl.set_widget_opt("delta", "skala", "2.0", "iracing", "quali")
+    assert ctl._overlay("delta").opt("skala") == "1.0"
+    assert ctl.widget_opts("delta", "iracing", "quali")["skala"] == "2.0"
+    ctl.set_shown("delta", False, "iracing", "quali")
+    assert ctl.enabled["delta"] is True
+    assert ctl.is_shown("delta", "iracing", "quali") is False
+    ctl.set_widget_size("delta", scale=1.2, game="iracing", sit="quali")
+    assert ctl.widget_size("delta", "iracing", "quali")[0] == 1.2
+    # Wechsel dorthin lädt alles
+    ctl._switch_preset("quali", "iracing")
+    assert ctl._overlay("delta").opt("skala") == "2.0"
+    assert ctl.enabled["delta"] is False
+    assert ctl._overlay("delta").scale == 1.2
+    # Für alle Situationen übernehmen
+    ctl.copy_widget_opts("delta", "iracing", "quali")
+    assert ctl.widget_opts("delta", "iracing", "training")["skala"] == "2.0"
+    assert ctl.widget_opts("delta", "lmu", "training")["skala"] == "1.0"
+    # Seitenleiste: Spiel wählen
+    ctl._choose_game("lmu")
+    assert ctl.game == "lmu" and ctl.game_buttons["lmu"].isChecked()
+    assert not ctl.game_buttons["iracing"].isChecked()
+    # Garage startet ausgeblendet (wie im Entwurf)
+    assert ctl.is_shown("standings", "lmu", "garage") is False
+
+
+def test_situation_and_game_detection():
+    from types import SimpleNamespace as NS
+
+    from boxenfunk.model.race_state import SessionKind
+    from boxenfunk.overlay.controller import game_of, situation_of
+
+    base = dict(replay=False, spectating=False, garage=False, session_kind=SessionKind.RENNEN)
+    assert situation_of(NS(**base)) == "rennen"
+    assert situation_of(NS(**{**base, "garage": True})) == "garage"
+    assert situation_of(NS(**{**base, "spectating": True})) == "zuschauen"
+    assert situation_of(NS(**{**base, "replay": True, "spectating": True})) == "wiederholung"
+    assert situation_of(NS(**{**base, "session_kind": SessionKind.QUALI})) == "quali"
+    assert game_of(NS(sim="iRacing")) == "iracing"
+    assert game_of(NS(sim="LMU")) == "lmu"
 
 
 def test_old_settings_from_08_are_taken_over(qtbot, tmp_path: Path):
@@ -107,11 +162,50 @@ def test_dialogs_have_controls_and_preview(qtbot, tmp_path: Path):
     qtbot.addWidget(ctl.window)
     for key, (d, tabs) in ctl.widget_dialogs.items():
         o = ctl._overlay(key)
-        assert tabs.count() >= 2, key
+        assert len(tabs.buttons) >= 2, key
         assert set(d.controls) >= {opt.key for opt in o.OPTIONS}, key
-        d.preview.set_data(ctl.demo().state, ctl.demo().tracker)
-        d.pane.refresh()
-        assert not d.preview.grab().isNull()
+        d.show()
+        for name in tabs.buttons:
+            tabs._click(name)
+        for g in ("lmu", "iracing"):
+            d.game_seg._click(g)
+            for s in d.sit_seg.buttons:
+                d.sit_seg._click(s)
+                d.step()
+        if d.mode_seg is not None:
+            for m in ("quali", "animation", "rennen"):
+                d.mode_seg._click(m)
+        d.sit_seg._click("rennen")
+        d.game_seg._click("lmu")
+        d.step()
+        assert d.pane.pm is not None and not d.pane.pm.isNull(), key
+        d.hide()
+
+
+def test_dialog_changes_only_selected_situation_and_strikes_missing(qtbot, tmp_path: Path):
+    ctl = Controller(FakeSource(), tmp_path / "cfg.json", tmp_path / "logos")
+    qtbot.addWidget(ctl.window)
+    ctl._switch_preset("rennen", "lmu")
+    d, _ = ctl.widget_dialogs["energie"]
+    d.show()
+    d.game_seg._click("iracing")
+    d.sit_seg._click("training")
+    # VE gibt es in iRacing nicht: „Rechnen mit“ gesperrt, VE-Baustein durchgestrichen
+    assert not d.controls["basis"].isEnabled()
+    assert "ve" in d.controls["bausteine"].na
+    d.controls["ziel"]._click("2")
+    assert ctl.widget_opts("energie", "iracing", "training")["ziel"] == "2"
+    assert ctl._overlay("energie").opt("ziel") == "1"  # LMU-Rennen läuft weiter wie es war
+    d.show_cb.setChecked(False)
+    assert not ctl.is_shown("energie", "iracing", "training")
+    assert "ausgeblendet" in d._message()
+    d.game_seg._click("lmu")
+    assert d.controls["basis"].isEnabled()
+    assert "ve" not in d.controls["bausteine"].na
+    d.controls["_groesse"]._click("L")
+    d.sit_seg._click("rennen")
+    d.controls["_groesse"]._click("L")
+    assert ctl._overlay("energie").scale == 1.2
 
 
 def test_own_delta_against_last_lap():

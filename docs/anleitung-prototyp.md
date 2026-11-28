@@ -36,13 +36,14 @@ Ein-/Ausblenden und nur für LMU.
    und Größen. „Automatisch“ nimmt die passende. Zum Einrichten auf der Seite „Voreinstellungen“ bei
    einer Situation **„Bearbeiten“** drücken (oder oben auf der Seite Widgets auswählen), dann
    verschieben und an/aus schalten; danach **„Wieder automatisch wählen“**.
-7. **Bearbeiten (ab 0.8.1):** Jedes Widget hat links Reiter (z. B. Allgemein, Kopfzeile,
-   Farben, Hintergrund) und rechts eine Vorschau mit einem Beispielrennen; jede Änderung ist sofort
-   in der Vorschau und im Spiel zu sehen und wird gespeichert. Bei Bausteinlisten (z. B. Spalten der
-   Standings) Haken setzen = anzeigen, mit der Maus ziehen = Reihenfolge. Farben: Klick auf das
-   Farbfeld, „↺“ stellt die Farbe des Styles wieder her. „Alles zurücksetzen“ stellt das ganze
-   Widget zurück. Standings und Relative haben zusätzlich den Reiter „Animation“ (wie die Zeilen beim
-   Überholen die Plätze tauschen und wie schnell).
+7. **Bearbeiten (ab 0.8.3):** Oben links wählst du, für welches Spiel (LMU oder iRacing) du
+   einstellst, darunter die Spielsituation (Training, Quali, Rennen, Wiederholung, Garage,
+   Zuschauen). Jede Kombination hat eigene Einstellungen; „In dieser Situation zeigen“ blendet das
+   Widget dort ganz aus. „Für alle Situationen“ übernimmt die Einstellungen in alle Situationen
+   des Spiels, „↺“ stellt sie zurück. In der Mitte die Reiter (Allgemein, Kopfzeile, …), darunter
+   die Einstellungen und unten eine Vorschau mit Beispieldaten. Bausteine: mit der Maus in die
+   Reihe „Im Widget“ ziehen oder zurück in die Ablage, Doppelklick schaltet ein/aus. Durchgestrichen
+   = gibt es im gewählten Spiel nicht.
    **Spaltenbreiten der Standings:** „Overlay verschieben“ drücken, dann oben rechts am
    Standings-Widget auf den Bleistift klicken. Jede Spalte bekommt eine gestrichelte Linie am
    rechten Rand; die Linie mit gedrückter Maustaste ziehen. Schmaler als der Inhalt geht nicht (die
@@ -93,6 +94,32 @@ Spiels vergleichen. Siehst du etwas Falsches, merk dir grob die Uhrzeit oder mac
   musst und was im Ziel übrig bleibt, wenn du die BOX-Menge tankst (rot = fehlt). **BOX** = Ø-Bedarf
   auf ganze Liter aufgerundet; Haken = passt in einen Stopp, rotes Ausrufezeichen = Tank zu klein.
   Beim Zuschauen aus (LMU liefert dann keinen Sprit).
+
+## iRacing (ab 0.8.3)
+
+Boxenfunk erkennt selbst, ob LMU oder iRacing läuft, und zeigt die Overlays für das Spiel, das
+gerade läuft. Du musst nichts umstellen. Im Startfenster steht oben „iRacing läuft“ bzw.
+„LMU läuft“.
+
+1. In iRacing unter **Optionen → Grafik** „**Rahmenloses Fenster**“ (Windowed Fullscreen /
+   Borderless) wählen, sonst liegen die Overlays hinter dem Spiel.
+2. `Boxenfunk.exe` starten, dann iRacing. Die Overlays erscheinen, sobald du in einer Session bist.
+3. Der Knopf „Aufnahme starten“ nimmt das Spiel auf, das gerade läuft (iRacing-Aufnahmen landen im
+   Ordner `Boxenfunk-Aufnahmen-iRacing`).
+
+Was in iRacing geht (mit deinen Aufnahmen aus Long Beach geprüft):
+
+- **Standings, Relative, Delta, Inputs, Flaggen:** wie in LMU. Abstände im Relative rechnet
+  Boxenfunk so wie iRacing selbst (geschätzte Zeit jedes Autos seit Start/Ziel).
+- **Sprit, Sprit-Rechner:** Verbrauch pro Runde, Runden bis leer, Sprit am Ende. Geprüft im Rennen
+  ohne Boxenstopp (≈ 1,96 l pro Runde im Porsche Cup).
+- **Noch ungetestet (kein Boxenstopp in den Aufnahmen):** Boxenstopps zählen, „Nachtanken bis zum
+  Ende“, Stint-Runden nach einem Stopp, Teamrennen mit Fahrerwechsel (Zuschauen beim Teamauto).
+  Bitte bei einem Rennen mit Stopp einmal die Aufnahme mitlaufen lassen.
+
+Was iRacing nicht liefert und deshalb fehlt: **VE** (gibt es nur in LMU), **Reifen** (iRacing
+misst Temperatur und Abnutzung nur beim Boxenstopp, nicht während der Fahrt, das Reifen-Widget
+bleibt deshalb leer), Bremsen-Temperatur, „Box angefordert“, Traktionskontrolle aktiv.
 
 ## Was ich wissen möchte
 

@@ -11,10 +11,13 @@ dieses Modul baut daraus nur die Bedienelemente.
 
 from __future__ import annotations
 
+import math
+import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QMimeData, QPoint, QRect, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QDrag, QPainter, QPixmap
+from PySide6.QtGui import QColor, QDrag, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QColorDialog,
@@ -23,6 +26,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFrame,
     QGridLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLayout,
@@ -31,7 +35,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSlider,
     QSpinBox,
-    QTabWidget,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -46,6 +50,7 @@ DIALOG_STYLE = """
 QLabel#chip { background:#111418; color:#ffffff; border:1px solid rgba(255,255,255,51); border-radius:3px;
   padding:3px 7px; font-weight:600; font-size:13px; }
 QLabel#chip:hover { border-color:#9cc2ff; }
+QLabel#chip[na="true"] { color:rgba(255,255,255,90); }
 QLabel#chip[dragging="true"] { color:rgba(255,255,255,102); border-style:dashed; }
 QFrame#chippool { border:1.5px dashed rgba(255,255,255,170); border-radius:3px; background:transparent; }
 QFrame#chipact { border:1px solid #3a3f48; border-radius:3px; background:#121417; }
@@ -140,7 +145,7 @@ class Chip(QLabel):
             self._press = e.position().toPoint()
 
     def mouseMoveEvent(self, e) -> None:  # noqa: N802
-        if self._press is None:
+        if self._press is None or self.key in self.board.na:
             return
         if (e.position().toPoint() - self._press).manhattanLength() < 6:
             return
@@ -161,7 +166,8 @@ class Chip(QLabel):
         self._press = None
 
     def mouseDoubleClickEvent(self, _e) -> None:  # noqa: N802
-        self.board.toggle(self.key)
+        if self.key not in self.board.na:
+            self.board.toggle(self.key)
 
 
 class ChipZone(QFrame):
@@ -236,6 +242,7 @@ class ChipBoard(QWidget):
         self._on_change = on_change
         self._val: list[str] = []
         self._retired: list[QWidget] = []
+        self.na: dict[str, str] = {}  # Baustein → warum es ihn im gewählten Spiel nicht gibt
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
@@ -273,20 +280,34 @@ class ChipBoard(QWidget):
                     w.hide()
                     self._retired.append(w)
             zone.empty.hide()
-        rest = [k for k, _, _ in self.opt.choices if k not in self._val]
-        for zone, keys in ((self.pool, rest), (self.act, self._val)):
+        rest = [k for k, _, _ in self.opt.choices if k not in self._val or k in self.na]
+        shown = [k for k in self._val if k not in self.na]
+        for zone, keys in ((self.pool, rest), (self.act, shown)):
             if not keys:
                 zone.flow.addWidget(zone.empty)
                 zone.empty.show()
             for k in keys:
                 c = Chip(self, k, *names[k])
+                if k in self.na:
+                    c.setProperty("na", True)
+                    c.setToolTip(f"{names[k][0]} – {self.na[k]}")
+                    c.setCursor(Qt.CursorShape.ForbiddenCursor)
+                    f = c.font()
+                    f.setStrikeOut(True)
+                    c.setFont(f)
                 zone.flow.addWidget(c)
                 c.show()
             zone.updateGeometry()
 
+    def set_unavailable(self, na: dict[str, str]) -> None:
+        """Bausteine, die es im gewählten Spiel nicht gibt: durchgestrichen in der Ablage."""
+        if na != self.na:
+            self.na = dict(na)
+            self._draw()
+
     def drop(self, key: str, active: bool, at: int | None) -> None:
         """Baustein ``key`` in die Reihe (an Stelle ``at``) oder in die Ablage legen."""
-        if key not in [c[0] for c in self.opt.choices]:
+        if key not in [c[0] for c in self.opt.choices] or key in self.na:
             return
         new = list(self._val)
         old = new.index(key) if key in new else None
@@ -363,51 +384,180 @@ class ColorButton(QWidget):
             self.set(c.name(), emit=True)
 
 
-class PreviewPane(QWidget):
-    """Zeigt eine Kopie des Widgets mit Beispieldaten auf Karo-Grund (= durchsichtig)."""
+def _check_svg() -> str:
+    """Häkchen für die Kästchen (Qt-Stylesheets brauchen dafür eine Bilddatei)."""
+    path = Path(tempfile.gettempdir()) / "boxenfunk-haken.svg"
+    try:
+        if not path.exists():
+            path.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3.5 8.4l3 '
+                '3 6-6.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" '
+                'stroke-linejoin="round"/></svg>',
+                encoding="utf-8",
+            )
+    except OSError:
+        return ""
+    return path.as_posix()
 
-    def __init__(self, overlay: Overlay) -> None:
+
+# Aussehen wie im Entwurf (design/*-einstellungen.html): Kopf mit Spiel und Situation, Reiter als
+# Knopfleiste in der Mitte, Einstellungen in einem Kasten, Vorschau darunter.
+FRAME_STYLE = """
+QDialog { background:#1e2024; }
+QFrame#dhead, QFrame#dctx, QFrame#dtabs { background:#1e2024; border:0;
+  border-bottom:1px solid #34383f; }
+QFrame#dhead QWidget, QFrame#dctx QWidget, QFrame#dtabs QWidget { background:transparent; }
+QFrame#dhead QPushButton#segb, QFrame#dctx QPushButton#segb, QFrame#dtabs QPushButton#segb {
+  background:#2c3038; }
+QFrame#dhead QPushButton#segb:checked, QFrame#dctx QPushButton#segb:checked,
+QFrame#dtabs QPushButton#segb:checked { background:#4a6fb3; }
+QLabel#dtitle { font-size:16px; font-weight:700; color:#e9ecf1; }
+QLabel#dlab { color:#9aa3b0; font-weight:600; font-size:13px; }
+QPushButton#segb { background:#2c3038; color:#e9ecf1; border:1px solid #3a3f48; border-radius:0;
+  padding:5px 11px; font-weight:600; font-size:13px; margin:0; }
+QPushButton#segb[pos="first"] { border-top-left-radius:4px; border-bottom-left-radius:4px; }
+QPushButton#segb[pos="last"] { border-top-right-radius:4px; border-bottom-right-radius:4px; }
+QPushButton#segb[pos="only"] { border-radius:4px; }
+QPushButton#segb:checked { background:#4a6fb3; border-color:#4a6fb3; color:#ffffff; }
+QPushButton#segb:hover { border-color:#6f9fd6; }
+QPushButton#segb:disabled { color:#6b717b; }
+QGroupBox#grp { border:1px solid #3a3f48; border-radius:7px; margin-top:12px;
+  padding:22px 14px 12px 14px; }
+QGroupBox#grp::title { subcontrol-origin:margin; subcontrol-position:top left; left:16px;
+  padding:2px 8px; background:#2c3038; color:#e9ecf1; border-radius:3px; font-weight:700; }
+QLabel#olab { color:#e9ecf1; font-weight:600; font-size:14px; }
+QLabel#olab[na="true"] { color:#6b717b; }
+QLabel#pill { background:#2c3038; color:#e9ecf1; font-weight:700; border-radius:3px;
+  padding:2px 8px; }
+QLabel#offmsg { background:#111418; color:#ffffff; border-radius:6px; padding:14px 18px;
+  font-weight:600; }
+QLabel#note { color:#c9ced6; font-size:12px; background:transparent; }
+QCheckBox::indicator { width:18px; height:18px; border:1.5px solid #8a929e; border-radius:3px;
+  background:#121417; }
+QCheckBox::indicator:checked { background:#4a6fb3; border-color:#4a6fb3; image:url(HAKEN); }
+QCheckBox::indicator:disabled { border-color:#4a4f58; }
+QScrollArea#body { border:0; background:transparent; }
+QWidget#bodyw { background:transparent; }
+"""
+
+
+class Seg(QWidget):
+    """Knopfleiste (wie „XS S M L“ oder „LMU | iRacing“ im Entwurf): genau ein Knopf aktiv."""
+
+    def __init__(self, choices, value=None, on_change=None) -> None:
         super().__init__()
-        self.overlay = overlay
-        self.pm: QPixmap | None = None
-        self.setMinimumSize(360, 260)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self._on_change = on_change
+        self.buttons: dict = {}
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        n = len(choices)
+        for i, (v, label) in enumerate(choices):
+            b = QPushButton(label)
+            b.setObjectName("segb")
+            b.setCheckable(True)
+            b.setProperty(
+                "pos", "only" if n == 1 else "first" if i == 0 else "last" if i == n - 1 else "mid"
+            )
+            b.clicked.connect(lambda _on=False, vv=v: self._click(vv))
+            lay.addWidget(b)
+            self.buttons[v] = b
+        lay.addStretch(1)
+        self.value = None
+        self.set(value)
+
+    def set(self, value) -> None:
+        self.value = value
+        for v, b in self.buttons.items():
+            b.setChecked(v == value)
+
+    def _click(self, v) -> None:
+        self.set(v)
+        if self._on_change is not None:
+            self._on_change(v)
+
+    def set_available(self, v, ok: bool, why: str = "") -> None:
+        b = self.buttons.get(v)
+        if b is None:
+            return
+        f = b.font()
+        f.setStrikeOut(not ok)
+        b.setFont(f)
+        b.setEnabled(ok)
+        b.setToolTip("" if ok else why)
+
+
+class CurrentStack(QStackedWidget):
+    """Stapel, der nur so hoch ist wie der gerade sichtbare Reiter."""
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(440, 340)
+        w = self.currentWidget()
+        return w.sizeHint() if w is not None else super().sizeHint()
 
-    def refresh(self) -> None:
-        o = self.overlay
-        w, h = max(1, o.width()), max(1, o.height())
-        pm = QPixmap(w, h)
-        pm.fill(Qt.GlobalColor.transparent)
-        o.render(pm)
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        w = self.currentWidget()
+        return w.minimumSizeHint() if w is not None else super().minimumSizeHint()
+
+
+class HatchPane(QWidget):
+    """Vorschau-Fläche wie im Entwurf: blau mit weißem Rautengitter (= durchsichtig, dort sieht
+    man später das Spiel). Das Widget steht oben links in echter Größe."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.pm: QPixmap | None = None
+        self.message = ""
+        self.setMinimumHeight(300)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def set_pixmap(self, pm: QPixmap | None) -> None:
         self.pm = pm
+        h = 300 if pm is None else max(300, pm.height() + 48)
+        if self.height() != h:
+            self.setFixedHeight(min(h, 640))
         self.update()
 
     def paintEvent(self, _e) -> None:  # noqa: N802
         p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(self.rect()), 5, 5)
+        p.setClipPath(path)
+        p.fillRect(self.rect(), QColor("#3d73bb"))
+        pen = QPen(QColor(255, 255, 255, 120), 1.6)
+        p.setPen(pen)
+        step = 44
+        w, h = self.width(), self.height()
+        for x in range(-h, w + h, step):
+            p.drawLine(x, 0, x + h, h)
+            p.drawLine(x, h, x + h, 0)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        # Karo-Grund wie im Entwurf: hier sieht man später das Spiel
-        sq = 12
-        for i in range(0, self.width() // sq + 1):
-            for j in range(0, self.height() // sq + 1):
-                p.fillRect(
-                    i * sq,
-                    j * sq,
-                    sq,
-                    sq,
-                    QColor("#3f78bd") if (i + j) % 2 else QColor("#3a6fae"),
-                )
-        if self.pm is not None and not self.pm.isNull():
-            pw, ph = self.pm.width(), self.pm.height()
-            k = min(1.0, (self.width() - 20) / pw, (self.height() - 20) / ph)
-            tw, th = pw * k, ph * k
-            p.drawPixmap(
-                QRectF((self.width() - tw) / 2, (self.height() - th) / 2, tw, th),
-                self.pm,
-                QRectF(0, 0, pw, ph),
+        if self.message:
+            f = p.font()
+            f.setBold(True)
+            f.setPixelSize(14)
+            p.setFont(f)
+            r = QRectF(0, 0, min(460, w - 40), 0)
+            br = p.boundingRect(r, Qt.TextFlag.TextWordWrap, self.message)
+            box = QRectF(
+                (w - br.width()) / 2 - 18,
+                (h - br.height()) / 2 - 14,
+                br.width() + 36,
+                br.height() + 28,
             )
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(17, 20, 24, 235))
+            p.drawRoundedRect(box, 6, 6)
+            p.setPen(QColor("#ffffff"))
+            p.drawText(
+                box.adjusted(18, 14, -18, -14),
+                Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                self.message,
+            )
+        elif self.pm is not None and not self.pm.isNull():
+            pw, ph = self.pm.width(), self.pm.height()
+            k = min(1.0, (w - 48) / pw, (h - 48) / ph)
+            p.drawPixmap(QRectF(24, 24, pw * k, ph * k), self.pm, QRectF(0, 0, pw, ph))
         p.end()
 
 
@@ -425,24 +575,29 @@ def _hint(text: str) -> QLabel:
     return lb
 
 
-def _control(ctl: Controller, o: Overlay, opt: Opt, dialog: QWidget) -> QWidget:
-    """Bedienelement für eine Einstellung; Änderungen gehen sofort an den Controller."""
-    val = o.opts.get(opt.key)
+def _is_seg(opt: Opt) -> bool:
+    """Wenige kurze Auswahlwerte als Knopfleiste (wie im Entwurf), sonst Aufklappliste."""
+    if opt.kind != "choice" or opt.key == "schrift":
+        return False
+    return len(opt.choices) <= 5 and sum(len(c[1]) for c in opt.choices) <= 46
 
-    def setv(v) -> None:
-        ctl.set_widget_opt(o.key, opt.key, v)
 
+def _control(o: Overlay, opt: Opt, val, setv, dialog: QWidget) -> QWidget:
+    """Bedienelement für eine Einstellung; ``setv`` speichert den neuen Wert."""
     if opt.kind == "bool":
-        from boxenfunk.overlay.startfenster import Toggle
-
-        w = Toggle()
+        w = QCheckBox()
         w.setChecked(bool(val))
         w.toggled.connect(lambda on: setv(bool(on)))
+    elif opt.kind == "choice" and _is_seg(opt):
+        w = Seg(opt.choices, val, setv)
     elif opt.kind == "choice":
         w = QComboBox()
         for v, label in opt.choices:
             w.addItem(label, v)
         w.setCurrentIndex(max(0, w.findData(val)))
+        w.setMaximumWidth(250)
+        w.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        w.setMinimumContentsLength(12)
         w.currentIndexChanged.connect(lambda _i, ww=w: setv(ww.currentData()))
     elif opt.kind == "int":
         w = QSpinBox()
@@ -450,6 +605,7 @@ def _control(ctl: Controller, o: Overlay, opt: Opt, dialog: QWidget) -> QWidget:
         w.setSingleStep(int(opt.step) or 1)
         w.setSuffix(opt.suffix)
         w.setValue(int(val))
+        w.setMinimumWidth(90)
         w.valueChanged.connect(lambda v: setv(int(v)))
     elif opt.kind == "float":
         w = QDoubleSpinBox()
@@ -458,6 +614,7 @@ def _control(ctl: Controller, o: Overlay, opt: Opt, dialog: QWidget) -> QWidget:
         w.setDecimals(1 if opt.step >= 0.1 else 2)
         w.setSuffix(opt.suffix)
         w.setValue(float(val))
+        w.setMinimumWidth(90)
         w.valueChanged.connect(lambda v: setv(round(float(v), 2)))
     elif opt.kind == "slider":
         w = QWidget()
@@ -466,12 +623,14 @@ def _control(ctl: Controller, o: Overlay, opt: Opt, dialog: QWidget) -> QWidget:
         sl = QSlider(Qt.Orientation.Horizontal)
         sl.setRange(int(opt.lo), int(opt.hi))
         sl.setValue(int(val))
+        sl.setMinimumWidth(120)
         num = _lab(f"{int(val)}{opt.suffix}")
-        num.setMinimumWidth(52)
+        num.setMinimumWidth(46)
         sl.valueChanged.connect(lambda v, n=num: (n.setText(f"{v}{opt.suffix}"), setv(int(v))))
         hl.addWidget(sl, 1)
         hl.addWidget(num)
         w.slider = sl  # für Tests und Zurücksetzen
+        w.num = num
     elif opt.kind == "color":
         w = ColorButton(opt, val, setv, dialog)
     elif opt.kind == "order":
@@ -484,11 +643,13 @@ def _control(ctl: Controller, o: Overlay, opt: Opt, dialog: QWidget) -> QWidget:
 
 
 def _set_control(w: QWidget, opt: Opt, val) -> None:
-    """Bedienelement auf einen Wert stellen, ohne erneut zu speichern (Zurücksetzen)."""
+    """Bedienelement auf einen Wert stellen, ohne erneut zu speichern."""
     w.blockSignals(True)
     try:
         if isinstance(w, QCheckBox):
             w.setChecked(bool(val))
+        elif isinstance(w, Seg):
+            w.set(val)
         elif isinstance(w, QComboBox):
             w.setCurrentIndex(max(0, w.findData(val)))
         elif isinstance(w, QSpinBox | QDoubleSpinBox):
@@ -501,145 +662,513 @@ def _set_control(w: QWidget, opt: Opt, val) -> None:
             w.slider.blockSignals(True)
             w.slider.setValue(int(val))
             w.slider.blockSignals(False)
-            w.findChild(QLabel).setText(f"{int(val)}{opt.suffix}")
+            w.num.setText(f"{int(val)}{opt.suffix}")
     finally:
         w.blockSignals(False)
 
 
-def _tab_page(ctl: Controller, o: Overlay, opts: list[Opt], dialog: QWidget, controls: dict):
-    page = QWidget()
-    lay = QVBoxLayout(page)
-    lay.setContentsMargins(12, 10, 12, 10)
-    grid = QGridLayout()
-    grid.setColumnStretch(1, 1)
-    grid.setHorizontalSpacing(12)
-    grid.setVerticalSpacing(6)
-    row = 0
-    group = None
-    notes = []
-    for opt in opts:
-        if opt.group and opt.group != group:
-            group = opt.group
-            grid.addWidget(_lab(group, "sub"), row, 0, 1, 2)
-            row += 1
-        w = _control(ctl, o, opt, dialog)
-        controls[opt.key] = w
-        if opt.kind == "order":
-            grid.addWidget(_lab(f"<b>{opt.label}</b>"), row, 0, 1, 2)
-            row += 1
-            grid.addWidget(w, row, 0, 1, 2)
-            row += 1
-            if opt.note:
-                grid.addWidget(_hint(opt.note), row, 0, 1, 2)
-                row += 1
-            continue
-        lb = _lab(opt.label)
-        if opt.hint:
-            lb.setToolTip(opt.hint)
-        grid.addWidget(lb, row, 0)
-        grid.addWidget(w, row, 1)
-        row += 1
-        if opt.note:
-            notes.append(opt.note)
-    lay.addLayout(grid)
-    for n in notes:
-        lay.addWidget(_hint(n))
-    lay.addStretch(1)
-    sa = QScrollArea()
-    sa.setWidgetResizable(True)
-    sa.setWidget(page)
-    return sa
+# Größe wie im Entwurf (XS S M L); auf dem Bildschirm geht es weiter stufenlos an der Ecke.
+SIZE_STEPS = (("XS", 0.8), ("S", 0.9), ("M", 1.0), ("L", 1.2))
+SIZE_OPT = Opt("_groesse", "Größe", "choice", "M", choices=tuple((k, k) for k, _ in SIZE_STEPS))
+WIDTH_OPT = Opt(
+    "_breite",
+    "Breite",
+    "slider",
+    100,
+    lo=60,
+    hi=200,
+    suffix=" %",
+    hint="Breiter oder schmaler (auf dem Bildschirm: an der linken oder rechten Kante ziehen).",
+)
 
 
-EXTRA_NOTES = {
-    "standings": "Spaltenbreiten: „Overlay verschieben“, dann auf den Bleistift oben rechts am "
-    "Standings klicken und die gestrichelten Linien ziehen.",
-    "relative": "Die Fahrerzeile ist fest: Platz · Startnummer · Name · Marke · Abstand.",
+def _size_key(scale: float) -> str | None:
+    for k, v in SIZE_STEPS:
+        if abs(scale - v) < 0.04:
+            return k
+    return None
+
+
+# Hinweise unter der Vorschau, nach den Entwürfen (ohne „Muster, kein fertiges Programm“)
+NOTES = {
+    "standings": "Alle Werte in der Vorschau sind Beispieldaten. Die blaue Fläche steht für "
+    "„durchsichtig“: dort sieht man später das Spiel. Position und Größe stellst du auch direkt "
+    "auf dem Bildschirm mit der Maus ein („Overlay verschieben“).",
+    "relative": "Oben: Autos, die auf der Strecke vor dir sind, unten: hinter dir, rechts der "
+    "Abstand in Sekunden. Box-Anzeige „PIT“ leuchtet je nach Zustand (Farben unter „Sonstiges“); "
+    "PEN = offene Strafe.",
+    "delta": "Grün = du bist gerade schneller als die Vergleichsrunde, rot = langsamer. Der Pfeil "
+    "zeigt, ob du in diesem Moment Zeit gewinnst oder verlierst. Unten die geschätzte Rundenzeit "
+    "(abwählbar unter „Inhalt“).",
+    "inputs": "Die Bremslinie wird gelb, wenn ABS eingreift. „TC markieren“ gibt es nur in LMU. "
+    "Die LEDs zeigen die Drehzahl, ABS lässt sie gelb, TC blau aufleuchten.",
+    "energie": "Die Zahl rechts sind die Runden, die du mit dem Rest noch fahren kannst. In LMU "
+    "wird der knappere Wert (VE oder Sprit) markiert. +1 Runde: so viel darfst du pro Runde "
+    "verbrauchen, um eine Runde länger zu fahren. iRacing kennt keine VE, dort wird nur mit Sprit "
+    "gerechnet. Nachtanken bis zum Ende: so viel müsstest du jetzt tanken, einmal genau und "
+    "einmal mit Sicherheitsrunden.",
+    "spritrechner": "Ø = Schnitt der letzten sauberen Runden, QUALI = schnellste Runde, LAST = "
+    "letzte Runde. BOX = so viel musst du beim Stopp tanken.",
+    "flaggen": "Die Flaggen stehen als Stapel untereinander und erscheinen nur, wenn sie gerade "
+    "gelten. Auf dem Bildschirm verschiebst du den ganzen Stapel. Gelb zeigt den Abstand zur "
+    "Gefahr: ▲ = vor dir, ▼ = schon hinter dir. „Box angefordert“ gibt es nur in LMU.",
+    "reifen": "Nur für LMU (iRacing liefert Reifentemperaturen nur in der Box). Kompakt: vier "
+    "farbige Reifen mit Temperatur und Abnutzung, darunter auf Wunsch Wasser und Öl. Normal: "
+    "ausführlich mit Ring (Rest-Gummi), Temperatur, Druck und Bremse.",
 }
+SIT_NOTE = (
+    "<b>Spielsituation:</b> Für jedes Spiel und jede Situation (Training, Quali, Rennen, "
+    "Wiederholung, Garage, Zuschauen beim Teamauto) gibt es eigene Einstellungen, und du kannst "
+    "das Widget dort ganz ausblenden. „Für alle Situationen“ übernimmt die Einstellungen dieses "
+    "Widgets in alle Situationen des gewählten Spiels."
+)
+LEGENDS = {
+    "relative": (
+        ("#e8b84a", "ich"),
+        ("#ff7b72", "Auto liegt Runde(n) vor mir (nicht verteidigen)"),
+        ("#6ea8ff", "Auto liegt Runde(n) hinter mir (überrundet)"),
+        ("#ffffff", "gleiche Runde (echter Kampf)"),
+    )
+}
+TAB_NOTES = {
+    ("relative", "Allgemein"): "Fahrerzeile fest: Platz · Startnummer · Name · Marke · Abstand. "
+    "Hier wird bewusst weniger eingestellt als bei den Standings.",
+    ("standings", "Fahrerzeile"): "Spaltenbreiten: „Overlay verschieben“, dann auf den Bleistift "
+    "oben rechts am Standings klicken und die gestrichelten Linien ziehen.",
+}
+PREVIEW_MODES = {"standings", "relative"}  # Vorschau mit Quali | Rennen | Animation
+
+
+class SettingsDialog(QDialog):
+    """Einstellfenster eines Widgets, genau nach den Entwürfen."""
+
+    def __init__(self, ctl: Controller, o: Overlay, parent: QWidget, anim_tab=None) -> None:
+        from boxenfunk.overlay.controller import GAMES, PRESETS
+
+        super().__init__(parent)
+        self.ctl = ctl
+        self.o = o
+        self.game = ctl.game
+        self.sit = ctl.preset
+        self.mode = "rennen"
+        self.setWindowTitle(f"{o.title} — Einstellungen")
+        self.setStyleSheet(
+            parent.styleSheet() + DIALOG_STYLE + FRAME_STYLE.replace("HAKEN", _check_svg())
+        )
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        # Kopf: Spiel links, Titel in der Mitte
+        head = QFrame()
+        head.setObjectName("dhead")
+        hl = QGridLayout(head)
+        hl.setContentsMargins(12, 8, 12, 8)
+        left = QHBoxLayout()
+        left.setSpacing(8)
+        left.addWidget(_lab("Voreinstellung für", "dlab"))
+        self.game_seg = Seg(GAMES, self.game, self._set_game)
+        left.addWidget(self.game_seg)
+        hl.addLayout(left, 0, 0, Qt.AlignmentFlag.AlignLeft)
+        hl.addWidget(
+            _lab(f"{o.title} — Einstellungen", "dtitle"), 0, 1, Qt.AlignmentFlag.AlignCenter
+        )
+        hl.addWidget(QWidget(), 0, 2)
+        hl.setColumnStretch(0, 1)
+        hl.setColumnStretch(2, 1)
+        outer.addWidget(head)
+
+        # Spielsituation + „In dieser Situation zeigen“
+        ctx = QFrame()
+        ctx.setObjectName("dctx")
+        cl = QHBoxLayout(ctx)
+        cl.setContentsMargins(12, 6, 12, 6)
+        cl.setSpacing(16)
+        cl.addStretch(1)
+        cl.addWidget(_lab("Spielsituation", "dlab"))
+        self.sit_seg = Seg(PRESETS, self.sit, self._set_sit)
+        cl.addWidget(self.sit_seg)
+        self.show_cb = QCheckBox("In dieser Situation zeigen")
+        self.show_cb.toggled.connect(self._set_shown)
+        cl.addWidget(self.show_cb)
+        cl.addStretch(1)
+        outer.addWidget(ctx)
+
+        # Reiter als Knopfleiste in der Mitte, rechts Zurücksetzen / Übernehmen
+        bar = QFrame()
+        bar.setObjectName("dtabs")
+        bl = QHBoxLayout(bar)
+        bl.setContentsMargins(12, 6, 12, 6)
+        by_tab: dict[str, list[Opt]] = {}
+        for opt in o.OPTIONS:
+            by_tab.setdefault(opt.tab, []).append(opt)
+        names = list(by_tab)
+        if anim_tab is not None:
+            # Animation wie im Entwurf nach den Zeilen-Reitern, vor Hintergrund/Sonstiges
+            at = next((i for i, n in enumerate(names) if n in ("Hintergrund", "Sonstiges")), None)
+            names.insert(len(names) if at is None else at, "Animation")
+        self.tab_seg = Seg([(n, n.replace("&", "&&")) for n in names], names[0], self._set_tab)
+        self.tab_seg.layout().takeAt(self.tab_seg.layout().count() - 1)  # keine Dehnung
+        bl.addStretch(1)
+        bl.addWidget(self.tab_seg)
+        bl.addStretch(1)
+        self.copy_btn = QPushButton("Für alle Situationen")
+        self.copy_btn.setObjectName("sm")
+        self.copy_btn.setToolTip(
+            "Die Einstellungen dieses Widgets in alle Situationen des gewählten Spiels übernehmen"
+        )
+        self.copy_btn.clicked.connect(self._copy_all)
+        bl.addWidget(self.copy_btn)
+        reset = QPushButton("↺")
+        reset.setObjectName("sm")
+        reset.setToolTip("Alle Einstellungen dieses Widgets (in dieser Situation) auf Standard")
+        reset.clicked.connect(lambda: ctl.reset_widget_opts(o.key, self.game, self.sit))
+        bl.addWidget(reset)
+        outer.addWidget(bar)
+
+        # Inhalt (scrollbar): Einstellungen, Vorschau, Hinweise
+        body = QScrollArea()
+        body.setObjectName("body")
+        body.setWidgetResizable(True)
+        body.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        inner = QWidget()
+        inner.setObjectName("bodyw")
+        il = QVBoxLayout(inner)
+        il.setContentsMargins(18, 10, 18, 14)
+        il.setSpacing(10)
+        body.setWidget(inner)
+        outer.addWidget(body, 1)
+
+        self.controls: dict[str, QWidget] = {}
+        self.labels: dict[str, QLabel] = {}
+        self.pages = CurrentStack()
+        self.page_of: dict[str, int] = {}
+        for i, name in enumerate(names):
+            if name == "Animation":
+                page = self._group("Animation", [anim_tab])
+            else:
+                page = self._tab_page(name, by_tab[name], first=(i == 0))
+            self.page_of[name] = self.pages.addWidget(page)
+        self.pages.currentChanged.connect(lambda _i: self._fit_pages())
+        il.addWidget(self.pages)
+
+        # Vorschau
+        ph = QHBoxLayout()
+        ph.setSpacing(8)
+        ph.addWidget(_lab("Vorschau", "pill"))
+        self.mode_seg = None
+        if o.key in PREVIEW_MODES:
+            self.mode_seg = Seg(
+                (("quali", "Quali"), ("rennen", "Rennen"), ("animation", "Animation")),
+                self.mode,
+                self._set_mode,
+            )
+            ph.addWidget(self.mode_seg)
+        ph.addStretch(1)
+        il.addLayout(ph)
+        self.preview = type(o)(1.0, o.logos) if hasattr(o, "logos") else type(o)(1.0)
+        self.preview.show_samples = True  # Flaggen: Beispiel-Kacheln, auch wenn gerade keine gilt
+        if hasattr(o, "col_widths"):
+            self.preview.col_widths = o.col_widths  # gleiche Spaltenbreiten wie auf dem Bildschirm
+        self.pane = HatchPane()
+        self.prev_stack = QStackedWidget()
+        self.prev_stack.addWidget(self.pane)
+        self.anim_prev = None
+        if o.key in PREVIEW_MODES:
+            from boxenfunk.overlay.anim_preview import AnimPreview
+
+            wrap = QWidget()
+            wl = QVBoxLayout(wrap)
+            wl.setContentsMargins(0, 0, 0, 0)
+            self.anim_prev = AnimPreview(o.key)
+            self.anim_prev.setMaximumWidth(560)
+            wl.addWidget(self.anim_prev)
+            wl.addWidget(
+                _hint("So tauschen die Zeilen beim Überholen die Plätze (Reiter „Animation“).")
+            )
+            wl.addStretch(1)
+            self.prev_stack.addWidget(wrap)
+        il.addWidget(self.prev_stack)
+        if o.key in LEGENDS:
+            lg = QHBoxLayout()
+            lg.setSpacing(16)
+            for color, text in LEGENDS[o.key]:
+                lb = _lab(f'<span style="color:{color}">■</span> {text}', "note")
+                lg.addWidget(lb)
+            lg.addStretch(1)
+            il.addLayout(lg)
+        note = _lab(f"{NOTES.get(o.key, '')} {SIT_NOTE}", "note")
+        note.setWordWrap(True)
+        note.setTextFormat(Qt.TextFormat.RichText)
+        il.addWidget(note)
+        il.addStretch(1)
+        self.resize(1240, 900)
+
+        # Vorschau laufen lassen, solange das Fenster offen ist
+        self.timer = QTimer(self)
+        self.timer.setInterval(100)
+        self.timer.timeout.connect(self.step)
+        self.refresh_controls()
+
+    # -- Aufbau --
+
+    def _group(self, title: str, widgets: list[QWidget]) -> QWidget:
+        g = QGroupBox(title)
+        g.setObjectName("grp")
+        gl = QVBoxLayout(g)
+        gl.setSpacing(8)
+        for w in widgets:
+            gl.addWidget(w)
+        return g
+
+    def _tab_page(self, name: str, opts: list[Opt], first: bool) -> QWidget:
+        """Ein Reiter: Einstellungen in Spalten nebeneinander, Bausteine darunter."""
+        pairs: list = []  # (Überschrift | (Opt, Beschriftung, Bedienelement))
+        orders: list[Opt] = []
+        notes: list[str] = []
+        group = None
+        extra = [SIZE_OPT] + ([WIDTH_OPT] if self.o.can_stretch_w else []) if first else []
+        for opt in [*opts, *extra]:
+            if opt.kind == "order":
+                orders.append(opt)
+                continue
+            if opt.group and opt.group != group:
+                group = opt.group
+                pairs.append(group)
+            w = self._make(opt)
+            lb = _lab(opt.label, "olab")
+            if opt.hint:
+                lb.setToolTip(opt.hint)
+            self.labels[opt.key] = lb
+            pairs.append((opt, lb, w))
+            if opt.note:
+                notes.append(opt.note)
+        widgets: list[QWidget] = []
+        if pairs:
+            n = len(pairs)
+            rows = max(3, math.ceil(n / 4))
+            ncol = max(1, min(4, math.ceil(n / rows)))
+            if any(isinstance(p, tuple) and p[0].kind == "color" for p in pairs):
+                ncol = max(1, min(3, ncol))
+            rows = math.ceil(n / ncol)
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(14)
+            grid.setVerticalSpacing(8)
+            for i, p in enumerate(pairs):
+                col, row = divmod(i, rows)
+                c = col * 3
+                if isinstance(p, str):
+                    grid.addWidget(_lab(p, "sub"), row, c, 1, 2)
+                    continue
+                _opt, lb, w = p
+                grid.addWidget(lb, row, c)
+                grid.addWidget(w, row, c + 1, Qt.AlignmentFlag.AlignLeft)
+                if col < ncol - 1:
+                    grid.setColumnMinimumWidth(c + 2, 26)
+            grid.setColumnStretch(ncol * 3, 1)
+            gw = QWidget()
+            gw.setLayout(grid)
+            widgets.append(gw)
+        for opt in orders:
+            w = self._make(opt)
+            lb = _lab(f"<b>{opt.label}</b>", "olab")
+            self.labels[opt.key] = lb
+            widgets.append(lb)
+            widgets.append(w)
+            if opt.note:
+                widgets.append(_hint(opt.note))
+        for n in notes:
+            widgets.append(_hint(n))
+        if (self.o.key, name) in TAB_NOTES:
+            widgets.append(_hint(TAB_NOTES[(self.o.key, name)]))
+            if self.o.key == "standings":
+                b = QPushButton("Spaltenbreiten zurücksetzen")
+                b.setObjectName("sm")
+                b.clicked.connect(self.ctl._reset_columns)
+                hb = QWidget()
+                hbl = QHBoxLayout(hb)
+                hbl.setContentsMargins(0, 0, 0, 0)
+                hbl.addWidget(b)
+                hbl.addStretch(1)
+                widgets.append(hb)
+        return self._group(name, widgets)
+
+    def _make(self, opt: Opt) -> QWidget:
+        if opt is SIZE_OPT:
+            w = Seg(opt.choices, None, self._set_size)
+        elif opt is WIDTH_OPT:
+            w = _control(self.o, opt, 100, self._set_width, self)
+        else:
+            val = self.ctl.widget_opts(self.o.key, self.game, self.sit).get(opt.key)
+            w = _control(self.o, opt, val, lambda v, k=opt.key: self._setv(k, v), self)
+        self.controls[opt.key] = w
+        return w
+
+    # -- Werte --
+
+    def _setv(self, name: str, value) -> None:
+        self.ctl.set_widget_opt(self.o.key, name, value, self.game, self.sit)
+        self._preview_opts()
+
+    def _set_size(self, k: str) -> None:
+        self.ctl.set_widget_size(
+            self.o.key, scale=dict(SIZE_STEPS)[k], game=self.game, sit=self.sit
+        )
+        self._preview_opts()
+
+    def _set_width(self, pct: int) -> None:
+        self.ctl.set_widget_size(self.o.key, width=pct / 100, game=self.game, sit=self.sit)
+        self._preview_opts()
+
+    def _set_game(self, g: str) -> None:
+        self.game = g
+        self.refresh_controls()
+
+    def _set_sit(self, s: str) -> None:
+        self.sit = s
+        self.refresh_controls()
+
+    def _set_tab(self, name: str) -> None:
+        self.pages.setCurrentIndex(self.page_of[name])
+
+    def _set_mode(self, m: str) -> None:
+        self.mode = m
+        self.prev_stack.setCurrentIndex(1 if m == "animation" and self.anim_prev else 0)
+        if self.anim_prev is not None and m == "animation":
+            a = self.ctl._anim_cfg(self.o.key)
+            self.anim_prev.configure(a["art"], a["tempo"])
+        self.step(advance=False)
+
+    def _set_shown(self, on: bool) -> None:
+        self.ctl.set_shown(self.o.key, on, self.game, self.sit)
+        self.step(advance=False)
+
+    def _copy_all(self) -> None:
+        self.ctl.copy_widget_opts(self.o.key, self.game, self.sit)
+
+    def _fit_pages(self) -> None:
+        """Der Stapel nimmt nur die Höhe des sichtbaren Reiters ein."""
+        self.pages.updateGeometry()
+
+    def refresh_shown(self) -> None:
+        self.show_cb.blockSignals(True)
+        self.show_cb.setChecked(self.ctl.is_shown(self.o.key, self.game, self.sit))
+        self.show_cb.blockSignals(False)
+
+    def refresh_controls(self) -> None:
+        """Alle Bedienelemente auf Spiel + Situation stellen (auch nach „Zurücksetzen“)."""
+        vals = self.ctl.widget_opts(self.o.key, self.game, self.sit)
+        by_key = {x.key: x for x in self.o.OPTIONS}
+        for k, w in self.controls.items():
+            if k in by_key:
+                _set_control(w, by_key[k], vals.get(k))
+        scale, width = self.ctl.widget_size(self.o.key, self.game, self.sit)
+        if SIZE_OPT.key in self.controls:
+            self.controls[SIZE_OPT.key].set(_size_key(scale))
+        if WIDTH_OPT.key in self.controls:
+            _set_control(self.controls[WIDTH_OPT.key], WIDTH_OPT, round(width * 100))
+        self.game_seg.set(self.game)
+        self.sit_seg.set(self.sit)
+        self.refresh_shown()
+        self._refresh_available()
+        self._fit_pages()
+        self._preview_opts()
+
+    def _refresh_available(self) -> None:
+        """Was es im gewählten Spiel nicht gibt, durchstreichen (wie im Entwurf)."""
+        from boxenfunk.overlay.options import GAME_NAMES, available, only_in
+
+        for opt in self.o.OPTIONS:
+            w = self.controls.get(opt.key)
+            if w is None:
+                continue
+            ok = available(self.o.key, opt.key, self.game)
+            lb = self.labels.get(opt.key)
+            if lb is not None:
+                f = lb.font()
+                f.setStrikeOut(not ok)
+                lb.setFont(f)
+                lb.setProperty("na", not ok)
+                lb.style().unpolish(lb)
+                lb.style().polish(lb)
+                lb.setToolTip(
+                    opt.hint if ok else f"Gibt es nur in {GAME_NAMES[only_in(self.o.key, opt.key)]}"
+                )
+            w.setEnabled(ok)
+            if isinstance(w, ChipBoard):
+                w.set_unavailable(
+                    {
+                        c[0]: f"gibt es nur in {GAME_NAMES[g]}"
+                        for c in opt.choices
+                        if (g := only_in(self.o.key, opt.key, c[0])) and g != self.game
+                    }
+                )
+            elif isinstance(w, Seg):
+                for c in opt.choices:
+                    g = only_in(self.o.key, opt.key, c[0])
+                    w.set_available(
+                        c[0],
+                        not g or g == self.game,
+                        f"Gibt es nur in {GAME_NAMES.get(g or '', '')}",
+                    )
+
+    # -- Vorschau --
+
+    def _preview_opts(self) -> None:
+        vals = self.ctl.widget_opts(self.o.key, self.game, self.sit)
+        self.preview.set_opts(vals)
+        scale, width = self.ctl.widget_size(self.o.key, self.game, self.sit)
+        self.preview.set_scale(scale)
+        self.preview.set_stretch(width, 1.0)
+        self.step(advance=False)
+
+    def _message(self) -> str:
+        from boxenfunk.overlay.controller import PRESETS
+        from boxenfunk.overlay.options import GAME_NAMES
+
+        game = GAME_NAMES[self.game]
+        if self.o.key == "reifen" and self.game == "iracing":
+            return "Nur für LMU: iRacing liefert Reifentemperaturen nur in der Box."
+        if self.sit == "zuschauen" and self.o.needs_driver:
+            return (
+                f"Beim Zuschauen nicht verfügbar. Fährt ein Teamkollege, liefert {game} diese "
+                "Daten nicht. Das Widget bleibt ausgeblendet, bis du wieder selbst fährst."
+            )
+        if not self.ctl.is_shown(self.o.key, self.game, self.sit):
+            return (
+                f"Dieses Widget ist in der Situation „{dict(PRESETS)[self.sit]}“ ({game}) "
+                "ausgeblendet."
+            )
+        return ""
+
+    def step(self, advance: bool = True) -> None:
+        demo = self.ctl.demo(quali=self.mode == "quali", game=self.game)
+        if advance:
+            demo.tick(0.1)
+        self.pane.message = self._message()
+        if self.pane.message:
+            self.pane.set_pixmap(None)
+            return
+        self.preview.set_data(demo.state, demo.tracker)
+        o = self.preview
+        pm = QPixmap(max(1, o.width()), max(1, o.height()))
+        pm.fill(Qt.GlobalColor.transparent)
+        o.render(pm)
+        self.pane.set_pixmap(pm)
+
+    def showEvent(self, e) -> None:  # noqa: N802
+        # Beim Öffnen zeigt das Fenster, was gerade läuft
+        self.game, self.sit = self.ctl.game, self.ctl.preset
+        self.refresh_controls()
+        self.timer.start()
+        super().showEvent(e)
+
+    def hideEvent(self, e) -> None:  # noqa: N802
+        self.timer.stop()
+        super().hideEvent(e)
 
 
 def build_dialog(ctl: Controller, o: Overlay, parent: QWidget, anim_tab=None):
-    """Einstellfenster eines Widgets bauen. Gibt (Dialog, Reiter) zurück."""
-    d = QDialog(parent)
-    d.setWindowTitle(f"{o.title} – Einstellungen (LMU)")
-    d.setStyleSheet(parent.styleSheet() + DIALOG_STYLE)
-    outer = QVBoxLayout(d)
-    body = QHBoxLayout()
-    outer.addLayout(body, 1)
-
-    tabs = QTabWidget()
-    controls: dict[str, QWidget] = {}
-    by_tab: dict[str, list[Opt]] = {}
-    for opt in o.OPTIONS:
-        by_tab.setdefault(opt.tab, []).append(opt)
-    for name, opts in by_tab.items():
-        tabs.addTab(_tab_page(ctl, o, opts, d, controls), name.replace("&", "&&"))
-    if anim_tab is not None:
-        tabs.addTab(anim_tab, "Animation")
-    left = QVBoxLayout()
-    left.addWidget(tabs, 1)
-    if o.key in EXTRA_NOTES:
-        left.addWidget(_hint(EXTRA_NOTES[o.key]))
-    if o.key == "standings":
-        reset_cols = QPushButton("Spaltenbreiten zurücksetzen")
-        reset_cols.clicked.connect(ctl._reset_columns)
-        hb = QHBoxLayout()
-        hb.addWidget(reset_cols)
-        hb.addStretch(1)
-        left.addLayout(hb)
-    body.addLayout(left, 3)
-
-    # Vorschau: eigene Kopie des Widgets mit Beispieldaten
-    box = QFrame()
-    box.setObjectName("prevbox")
-    bl = QVBoxLayout(box)
-    bl.addWidget(_lab("<b>Vorschau</b> · Beispieldaten"))
-    prev_overlay = type(o)(1.0, o.logos) if hasattr(o, "logos") else type(o)(1.0)
-    prev_overlay.show_samples = True  # Flaggen: Beispiel-Kacheln, auch wenn gerade keine gilt
-    if hasattr(o, "col_widths"):
-        prev_overlay.col_widths = o.col_widths  # gleiche Spaltenbreiten wie auf dem Bildschirm
-    prev_overlay.set_opts(o.opts)
-    pane = PreviewPane(prev_overlay)
-    bl.addWidget(pane, 1)
-    bl.addWidget(
-        _hint(
-            "Erfundenes Rennen, damit du die Wirkung auch ohne LMU siehst. Auf dem Bildschirm "
-            "ändert sich das echte Widget gleich mit. Position und Größe stellst du mit "
-            "„Overlay verschieben“ ein."
-        )
-    )
-    body.addWidget(box, 2)
-
-    foot = QHBoxLayout()
-    reset = QPushButton("Alles zurücksetzen")
-    reset.setToolTip("Alle Einstellungen dieses Widgets auf Standard")
-    reset.clicked.connect(lambda: ctl.reset_widget_opts(o.key))
-    foot.addWidget(reset)
-    foot.addStretch(1)
-    close = QPushButton("Schließen")
-    close.clicked.connect(d.accept)
-    foot.addWidget(close)
-    outer.addLayout(foot)
-    d.resize(1120, 660)
-
-    # Vorschau laufen lassen, solange das Fenster offen ist
-    timer = QTimer(d)
-    timer.setInterval(100)
-
-    def step() -> None:
-        demo = ctl.demo()
-        demo.tick(0.1)
-        prev_overlay.set_data(demo.state, demo.tracker)
-        pane.refresh()
-
-    timer.timeout.connect(step)
-    d.showEvent = lambda _e: (step(), timer.start())  # type: ignore[method-assign]
-    d.hideEvent = lambda _e: timer.stop()  # type: ignore[method-assign]
-    d.controls = controls  # type: ignore[attr-defined]
-    d.preview = prev_overlay  # type: ignore[attr-defined]
-    d.pane = pane  # type: ignore[attr-defined]
-    d.refresh_controls = lambda: [  # type: ignore[attr-defined]
-        _set_control(w, next(x for x in o.OPTIONS if x.key == k), o.opts.get(k))
-        for k, w in controls.items()
-    ]
-    return d, tabs
+    """Einstellfenster eines Widgets bauen. Gibt (Dialog, Knopfleiste der Reiter) zurück."""
+    d = SettingsDialog(ctl, o, parent, anim_tab)
+    return d, d.tab_seg

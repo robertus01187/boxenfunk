@@ -6,6 +6,7 @@ Startfenster (vereinfacht nach dem Muster „Grundriss A“): Status, Widgets an
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import sys
@@ -41,23 +42,37 @@ from boxenfunk.overlay.widgets import (
 )
 
 # Voreinstellungen je Spielsituation: welche Widgets an sind, Position, Größe und Form
+# und je Spiel (LMU, iRacing) eigene Einstellungen der Widgets („Bearbeiten“), wie im Entwurf.
 PRESETS = (
     ("training", "Training"),
     ("quali", "Quali"),
     ("rennen", "Rennen"),
+    ("wiederholung", "Wiederholung"),
+    ("garage", "Garage"),
     ("zuschauen", "Zuschauen (Teamauto)"),
 )
+GAMES = (("lmu", "LMU"), ("iracing", "iRacing"))
 PRESET_KEYS = ("an", "positionen", "skalen", "strecken")
 # Widgets mit Reiter „Animation“ (Positionswechsel)
 ANIM_WIDGETS = {"standings": "Standings", "relative": "Relative"}
+
+
+def game_of(st) -> str:
+    """Welches Spiel die Daten liefert ("lmu" oder "iracing")."""
+    sim = str(getattr(st, "sim", "") or "").lower()
+    return "iracing" if sim.startswith("ir") else "lmu"
 
 
 def situation_of(st) -> str:
     """Welche Voreinstellung gerade passt."""
     from boxenfunk.model.race_state import SessionKind
 
+    if getattr(st, "replay", False):
+        return "wiederholung"
     if st.spectating:
         return "zuschauen"
+    if getattr(st, "garage", False):
+        return "garage"
     return {SessionKind.QUALI: "quali", SessionKind.RENNEN: "rennen"}.get(
         st.session_kind, "training"
     )
@@ -145,8 +160,6 @@ class Controller(QObject):
         for o in self.overlays:
             sw, sh = self.cfg.get("strecken", {}).get(o.key, (1.0, 1.0))
             o.set_stretch(float(sw), float(sh))
-        # Einstellungen je Widget („Bearbeiten“), mit Übernahme der früheren Einzelwerte
-        self._load_widget_opts()
         stand = self.overlays[0]
         # Spaltenbreiten (Bleistift im Verschiebe-Modus) und lange Namen
         stand.col_widths = {
@@ -162,13 +175,16 @@ class Controller(QObject):
         self._demo = None  # Beispielrennen für die Vorschau, erst beim ersten Öffnen
         self.has_data = False
         self._place_overlays()
-        # Voreinstellungen: beim ersten Start mit der bisherigen Anordnung füllen
-        presets = self.cfg.setdefault("presets", {})
-        for key, _ in PRESETS:
-            presets.setdefault(key, self._current_layout())
+        # Voreinstellungen je Spiel und Situation (beim ersten Start aus dem Altbestand)
+        self._migrate_cfg()
         self.preset_mode = "auto"  # oder ein fester Schlüssel zum Bearbeiten
+        self.game = self.cfg.get("spiel_zuletzt", "lmu")
+        if self.game not in dict(GAMES):
+            self.game = "lmu"
         self.preset = self.cfg.get("preset_zuletzt", "rennen")
-        self._apply_preset(self.preset)
+        if self.preset not in dict(PRESETS):
+            self.preset = "rennen"
+        self._apply_preset(self.preset, self.game)
         for o in self.overlays:
             o.moved.connect(self._save)
         self._found_release = None
@@ -233,12 +249,14 @@ class Controller(QObject):
     def _refresh_start(self) -> None:
         if not hasattr(self, "sit_buttons"):
             return
-        presets = self.cfg.get("presets", {})
+        presets = self._presets()
         for (key, sit), b in self.sit_buttons.items():
             on = self.enabled[key] if sit == self.preset else presets.get(sit, {}).get("an", {})
             b.blockSignals(True)
             b.setChecked(bool(on if isinstance(on, bool) else on.get(key, True)))
             b.blockSignals(False)
+        for g, b in getattr(self, "game_buttons", {}).items():
+            b.setChecked(g == self.game)
         for key, th in self.thumbs.items():
             th.dim = not self.enabled[key]
             th.update()
@@ -247,7 +265,7 @@ class Controller(QObject):
         self.preset_label.setText(f"Voreinstellung: {label} ({mode})")
         n_on = sum(1 for v in self.enabled.values() if v)
         self.widgets_ctx.setText(
-            f"LMU · Voreinstellung „{label}“ ({mode}) · {n_on} von {len(self.overlays)} an"
+            f"{dict(GAMES)[self.game]} · Voreinstellung „{label}“ ({mode}) · {n_on} von {len(self.overlays)} an"
         )
         for key, (pill, count, btn) in self.preset_rows.items():
             an = self.enabled if key == self.preset else presets.get(key, {}).get("an", {})
@@ -260,15 +278,17 @@ class Controller(QObject):
             pill.style().polish(pill)
             btn.setEnabled(self.preset_mode != key)
 
+    def _choose_game(self, game: str) -> None:
+        """Spiel in der Seitenleiste: dessen Voreinstellungen zeigen und bearbeiten."""
+        self._switch_preset(self.preset, game)
+        self._refresh_start()
+
     def _set_sit(self, key: str, sit: str, on: bool) -> None:
         """Buchstabe auf einer Widget-Kachel: Widget in dieser Situation zeigen oder nicht."""
         if sit == self.preset:
             self.checks[key].setChecked(on)  # löst _toggle aus
             return
-        pr = self.cfg.setdefault("presets", {}).setdefault(sit, self._current_layout())
-        pr.setdefault("an", {})[key] = on
-        save_config(self.cfg_path, self.cfg)
-        self._refresh_start()
+        self.set_shown(key, on, self.game, sit)
 
     def _edit_preset(self, key: str) -> None:
         self.preset_box.setCurrentIndex(max(0, self.preset_box.findData(key)))
@@ -298,9 +318,9 @@ class Controller(QObject):
 
     def _update_game_label(self, st) -> None:
         if st is not None:
-            dot, txt = "#3ddc54", "LMU läuft"
+            dot, txt = "#3ddc54", f"{st.sim} läuft"
         else:
-            dot, txt = "#5b616b", "LMU nicht gestartet"
+            dot, txt = "#5b616b", "LMU / iRacing nicht gestartet"
         if self.overlays_hidden:
             txt += " · Overlays aus (F10)"
         html = f'<b><span style="color:{dot}">●</span> {txt}</b>'
@@ -309,59 +329,166 @@ class Controller(QObject):
 
     # -- Einstellungen je Widget --
 
-    def _load_widget_opts(self) -> None:
-        saved = self.cfg.get("widget_einstellungen", {})
-        for o in self.overlays:
-            mine = dict(saved.get(o.key, {}))
-            # Werte aus Boxenfunk 0.6–0.8 übernehmen, solange es noch keine neuen gibt
-            if o.key == "standings":
-                if "klassen" not in mine and self.cfg.get("standings_klassen") == "meine":
-                    mine["klassen"] = "meine"
-                if "namen" not in mine and self.cfg.get("standings_namen") == "ausblenden":
-                    mine["namen"] = "ausblenden"
-            if o.key == "energie":
-                if "sicherheit" not in mine and "energie_sicherheitsrunden" in self.cfg:
-                    mine["sicherheit"] = self.cfg["energie_sicherheitsrunden"]
-                if "bausteine" not in mine and self.cfg.get("energie_nachtanken") is False:
-                    d = options.defaults(o.OPTIONS)["bausteine"]
-                    mine["bausteine"] = [k for k in d if k != "refuel"]
-            o.set_opts(options.load(o.OPTIONS, mine))
+    def _presets(self, game: str | None = None) -> dict:
+        """Voreinstellungen (Situation → Anordnung + Einstellungen) eines Spiels."""
+        g = self.cfg.setdefault("spiele", {}).setdefault(game or self.game, {})
+        return g.setdefault("presets", {})
 
-    def set_widget_opt(self, key: str, name: str, value) -> None:
-        """Eine Einstellung eines Widgets ändern (aus dem Einstellfenster), sofort wirksam."""
+    def profile(self, game: str | None = None, sit: str | None = None) -> dict:
+        """Eine Voreinstellung: an/aus, Positionen, Größen, Formen und ``einstellungen``."""
+        presets = self._presets(game)
+        sit = sit or self.preset
+        if sit not in presets:
+            base = presets.get("rennen") or self._current_layout()
+            presets[sit] = copy.deepcopy(base)
+        pr = presets[sit]
+        pr.setdefault("einstellungen", {})
+        return pr
+
+    def _is_live(self, game: str | None, sit: str | None) -> bool:
+        return (game or self.game) == self.game and (sit or self.preset) == self.preset
+
+    def _migrate_cfg(self) -> None:
+        """Ablage je Spiel und Situation anlegen. Bis 0.8.2 gab es nur eine Ablage für LMU mit
+        vier Situationen und einer gemeinsamen Einstellung je Widget: die gilt jetzt als Start
+        für alle Situationen; Wiederholung und Garage starten wie „Rennen“ (Garage: alles aus,
+        wie im Entwurf), iRacing startet als Kopie von LMU."""
+        spiele = self.cfg.setdefault("spiele", {})
+        if "lmu" not in spiele:
+            einst = {k: dict(v) for k, v in self.cfg.get("widget_einstellungen", {}).items()}
+            # Werte aus Boxenfunk 0.6–0.8.0 übernehmen
+            st = einst.setdefault("standings", {})
+            if "klassen" not in st and self.cfg.get("standings_klassen") == "meine":
+                st["klassen"] = "meine"
+            if "namen" not in st and self.cfg.get("standings_namen") == "ausblenden":
+                st["namen"] = "ausblenden"
+            en = einst.setdefault("energie", {})
+            if "sicherheit" not in en and "energie_sicherheitsrunden" in self.cfg:
+                en["sicherheit"] = self.cfg["energie_sicherheitsrunden"]
+            if "bausteine" not in en and self.cfg.get("energie_nachtanken") is False:
+                d = options.defaults(self._overlay("energie").OPTIONS)["bausteine"]
+                en["bausteine"] = [k for k in d if k != "refuel"]
+            old = self.cfg.pop("presets", {}) or {}
+            cur = self._current_layout()
+            lmu = {}
+            for key, _ in PRESETS:
+                base = old.get(key) or old.get("rennen") or cur
+                pr = copy.deepcopy({k: base.get(k, cur[k]) for k in PRESET_KEYS})
+                if key == "garage" and key not in old:
+                    pr["an"] = {o.key: False for o in self.overlays}
+                pr["einstellungen"] = copy.deepcopy(einst)
+                lmu[key] = pr
+            spiele["lmu"] = {"presets": lmu}
+            self.cfg.pop("widget_einstellungen", None)
+        if "iracing" not in spiele:
+            spiele["iracing"] = copy.deepcopy(spiele["lmu"])
+        for game, _ in GAMES:
+            for key, _ in PRESETS:
+                self.profile(game, key)
+
+    def widget_opts(self, key: str, game: str | None = None, sit: str | None = None) -> dict:
         o = self._overlay(key)
-        vals = dict(o.opts)
+        saved = self.profile(game, sit)["einstellungen"].get(key, {})
+        return options.load(o.OPTIONS, saved)
+
+    def set_widget_opt(
+        self, key: str, name: str, value, game: str | None = None, sit: str | None = None
+    ) -> None:
+        """Eine Einstellung eines Widgets ändern (aus dem Einstellfenster). Gilt für das Spiel und
+        die Situation, die im Fenster gewählt sind; läuft gerade genau die, sofort sichtbar."""
+        vals = self.widget_opts(key, game, sit)
         vals[name] = value
-        o.set_opts(vals)
-        self._store_widget_opts(o)
-        d = getattr(self, "widget_dialogs", {}).get(key)
-        if d is not None:
-            d[0].preview.set_opts(o.opts)
-            d[0].pane.refresh()
+        self._store_opts(key, vals, game, sit)
 
-    def reset_widget_opts(self, key: str) -> None:
+    def _store_opts(self, key: str, vals: dict, game: str | None, sit: str | None) -> None:
         o = self._overlay(key)
-        o.set_opts(options.defaults(o.OPTIONS))
-        self._store_widget_opts(o)
+        self.profile(game, sit)["einstellungen"][key] = options.changed_only(o.OPTIONS, vals)
+        if self._is_live(game, sit):
+            o.set_opts(options.load(o.OPTIONS, vals))
+        save_config(self.cfg_path, self.cfg)
+
+    def reset_widget_opts(self, key: str, game: str | None = None, sit: str | None = None) -> None:
+        self._store_opts(key, options.defaults(self._overlay(key).OPTIONS), game, sit)
         d = getattr(self, "widget_dialogs", {}).get(key)
         if d is not None:
             d[0].refresh_controls()
-            d[0].preview.set_opts(o.opts)
-            d[0].pane.refresh()
 
-    def _store_widget_opts(self, o: Overlay) -> None:
-        self.cfg.setdefault("widget_einstellungen", {})[o.key] = options.changed_only(
-            o.OPTIONS, o.opts
-        )
-        self._save()
+    def copy_widget_opts(self, key: str, game: str | None = None, sit: str | None = None) -> None:
+        """Einstellungen dieses Widgets in alle Situationen des Spiels übernehmen."""
+        vals = self.widget_opts(key, game, sit)
+        for s, _ in PRESETS:
+            self._store_opts(key, dict(vals), game, s)
 
-    def demo(self):
-        """Beispielrennen für die Vorschau (overlay/demo.py), einmal angelegt."""
+    def is_shown(self, key: str, game: str | None = None, sit: str | None = None) -> bool:
+        if self._is_live(game, sit):
+            return bool(self.enabled[key])
+        return bool(self.profile(game, sit).get("an", {}).get(key, True))
+
+    def set_shown(
+        self, key: str, on: bool, game: str | None = None, sit: str | None = None
+    ) -> None:
+        """Widget in einer Situation zeigen oder nicht („In dieser Situation zeigen“)."""
+        if self._is_live(game, sit):
+            if key in getattr(self, "checks", {}):
+                self.checks[key].setChecked(on)  # löst _toggle aus
+            else:
+                self._toggle(key, on)
+        else:
+            self.profile(game, sit).setdefault("an", {})[key] = bool(on)
+            save_config(self.cfg_path, self.cfg)
+            self._refresh_start()
+        d = getattr(self, "widget_dialogs", {}).get(key)
+        if d is not None and hasattr(d[0], "refresh_shown"):
+            d[0].refresh_shown()
+
+    def widget_size(self, key: str, game: str | None = None, sit: str | None = None):
+        """(Größe, Breite) eines Widgets in einer Voreinstellung."""
+        if self._is_live(game, sit):
+            o = self._overlay(key)
+            return o.scale, o.stretch_w
+        pr = self.profile(game, sit)
+        o = self._overlay(key)
+        scale = float(pr.get("skalen", {}).get(key, o.scale))
+        sw = pr.get("strecken", {}).get(key, (o.stretch_w, o.stretch_h))[0]
+        return scale, float(sw)
+
+    def set_widget_size(
+        self,
+        key: str,
+        scale: float | None = None,
+        width: float | None = None,
+        game: str | None = None,
+        sit: str | None = None,
+    ) -> None:
+        """Größe (XS–L) und Breite aus dem Einstellfenster; auf dem Bildschirm weiter per Maus."""
+        o = self._overlay(key)
+        if self._is_live(game, sit):
+            if scale is not None:
+                o.set_scale(scale)
+            if width is not None:
+                o.set_stretch(width, o.stretch_h)
+            self._save()
+            return
+        pr = self.profile(game, sit)
+        if scale is not None:
+            pr.setdefault("skalen", {})[key] = scale
+        if width is not None:
+            sh = pr.get("strecken", {}).get(key, (1.0, 1.0))[1]
+            pr.setdefault("strecken", {})[key] = [width, sh]
+        save_config(self.cfg_path, self.cfg)
+
+    def demo(self, quali: bool = False, game: str = "lmu"):
+        """Beispielrennen (oder Quali) für die Vorschau (overlay/demo.py), einmal angelegt."""
+        from boxenfunk.model.race_state import SessionKind
+        from boxenfunk.overlay.demo import DemoRace
+
         if self._demo is None:
-            from boxenfunk.overlay.demo import DemoRace
-
-            self._demo = DemoRace()
-        return self._demo
+            self._demo = {}
+        key = (quali, game)
+        if key not in self._demo:
+            kind = SessionKind.QUALI if quali else SessionKind.RENNEN
+            self._demo[key] = DemoRace(kind=kind, game=game)
+        return self._demo[key]
 
     def _anim_cfg(self, key: str) -> dict:
         a = dict(ANIM_DEFAULT)
@@ -406,10 +533,12 @@ class Controller(QObject):
     def _overlay(self, key: str) -> Overlay:
         return next(o for o in self.overlays if o.key == key)
 
-    def _apply_preset(self, key: str) -> None:
-        """Anordnung einer Voreinstellung laden (an/aus, Position, Größe, Form)."""
-        pr = self.cfg.get("presets", {}).get(key, {})
+    def _apply_preset(self, key: str, game: str | None = None) -> None:
+        """Voreinstellung laden (an/aus, Position, Größe, Form und Einstellungen der Widgets)."""
+        self.game = game or self.game
+        pr = self.profile(self.game, key)
         for o in self.overlays:
+            o.set_opts(options.load(o.OPTIONS, pr["einstellungen"].get(o.key, {})))
             if o.key in pr.get("skalen", {}):
                 o.set_scale(float(pr["skalen"][o.key]))
             sw, sh = pr.get("strecken", {}).get(o.key, (o.stretch_w, o.stretch_h))
@@ -427,11 +556,12 @@ class Controller(QObject):
         if hasattr(self, "move_btn"):
             self._refresh_visibility()
 
-    def _switch_preset(self, key: str) -> None:
-        if key == self.preset:
+    def _switch_preset(self, key: str, game: str | None = None) -> None:
+        game = game or self.game
+        if key == self.preset and game == self.game:
             return
         self._save()  # bisherige Anordnung sichern
-        self._apply_preset(key)
+        self._apply_preset(key, game)
         self._save()
 
     def _set_preset_mode(self, _idx: int = 0) -> None:
@@ -439,7 +569,7 @@ class Controller(QObject):
         if self.preset_mode != "auto":
             self._switch_preset(self.preset_mode)
         elif self.state is not None:
-            self._switch_preset(situation_of(self.state))
+            self._switch_preset(situation_of(self.state), game_of(self.state))
         self._refresh_start()
 
     def _set_spectate(self, _idx: int = 0) -> None:
@@ -475,6 +605,7 @@ class Controller(QObject):
         if d is not None:
             d[0].preview.col_widths = self.overlays[0].col_widths
             d[0].preview.relayout()
+            d[0].step(advance=False)
         self._save()
 
     def _toggle_move(self, on: bool) -> None:
@@ -556,8 +687,9 @@ class Controller(QObject):
         self.cfg["standings_spalten"] = dict(self.overlays[0].col_widths)
         self.cfg["teamauto"] = self.teamcar.to_cfg()
         if hasattr(self, "preset"):
-            self.cfg.setdefault("presets", {})[self.preset] = {k: self.cfg[k] for k in PRESET_KEYS}
+            self.profile().update({k: copy.deepcopy(self.cfg[k]) for k in PRESET_KEYS})
             self.cfg["preset_zuletzt"] = self.preset
+            self.cfg["spiel_zuletzt"] = self.game
         save_config(self.cfg_path, self.cfg)
 
     def _refresh_visibility(self) -> None:
@@ -592,7 +724,9 @@ class Controller(QObject):
             self.tracker.update(st)
             self._refresh_spectate_list(st)
             if self.preset_mode == "auto":
-                self._switch_preset(situation_of(st))
+                self._switch_preset(situation_of(st), game_of(st))
+            else:
+                self._switch_preset(self.preset_mode, game_of(st))
         self.state = st
         self.has_data = st is not None
         for o in self.overlays:
@@ -633,7 +767,8 @@ class Controller(QObject):
 
     def _toggle_recording(self, on: bool) -> None:
         if on:
-            ok, msg = self.recording.start()
+            # Das Spiel aufnehmen, das gerade läuft (sonst das zuletzt gelaufene bzw. LMU)
+            ok, msg = self.recording.start(getattr(self.source, "sim", None))
             if not ok:
                 self.rec_btn.blockSignals(True)
                 self.rec_btn.setChecked(False)
@@ -665,29 +800,44 @@ def make_source(replay: str | None, speed: float, skip_to_race: bool):
         from boxenfunk.adapters.sources import ReplaySource
 
         return ReplaySource(Path(replay), speed=speed, skip_to_race=skip_to_race)
-    from boxenfunk.adapters.sources import LmuLiveSource
+    from boxenfunk.adapters.sources import AutoLiveSource
 
-    return LmuLiveSource()
+    # LMU und iRacing: es gilt das Spiel, das gerade läuft
+    return AutoLiveSource()
 
 
 class Aufnahme:
-    """Der LMU-Recorder als Knopf im Prototyp: läuft in einem eigenen Hintergrund-Faden.
+    """Der Recorder als Knopf im Prototyp: läuft in einem eigenen Hintergrund-Faden.
 
-    Schreibt in denselben Ordner wie der eigenständige Recorder (``Boxenfunk-Aufnahmen`` neben
-    der exe), im selben Format. Liest den Spielspeicher getrennt von den Overlays.
+    Nimmt das Spiel auf, das gerade läuft (LMU oder iRacing). Schreibt in denselben Ordner wie
+    der eigenständige Recorder (``Boxenfunk-Aufnahmen`` bzw. ``Boxenfunk-Aufnahmen-iRacing``
+    neben der exe), im selben Format. Liest den Spielspeicher getrennt von den Overlays.
     """
 
     def __init__(self, factory=None, folder: Path | None = None) -> None:
-        from boxenfunk.recorder.recorder import default_folder
-
-        self.folder = folder or default_folder()
+        self._fixed_folder = folder
+        self.folder = folder or self._default_folder("LMU")
         self._factory = factory or self._default_factory
+        self.sim = "LMU"
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._rec = None
         self.last_log = ""
 
+    @staticmethod
+    def _default_folder(sim: str) -> Path:
+        if sim == "iRacing":
+            from boxenfunk.recorder.iracing_recorder import default_folder
+        else:
+            from boxenfunk.recorder.recorder import default_folder
+        return default_folder()
+
     def _default_factory(self, folder: Path, log):
+        if self.sim == "iRacing":
+            from boxenfunk.adapters.iracing.sdk import IRacingSource
+            from boxenfunk.recorder.iracing_recorder import IRacingRecorder
+
+            return IRacingRecorder(IRacingSource(), folder, log=log)
         from boxenfunk.adapters.lmu.shm import LmuSharedMemory
         from boxenfunk.recorder.recorder import Recorder
 
@@ -700,9 +850,11 @@ class Aufnahme:
     def _log(self, msg: str) -> None:
         self.last_log = msg
 
-    def start(self) -> tuple[bool, str]:
+    def start(self, sim: str | None = None) -> tuple[bool, str]:
         if self.running:
             return True, "Aufnahme läuft schon"
+        self.sim = sim or self.sim
+        self.folder = self._fixed_folder or self._default_folder(self.sim)
         try:
             self._rec = self._factory(self.folder, self._log)
         except Exception as e:
@@ -712,7 +864,7 @@ class Aufnahme:
             target=self._rec.run, kwargs={"stop": self._stop}, daemon=True
         )
         self._thread.start()
-        return True, f"Aufnahme läuft · Ordner: {self.folder}"
+        return True, f"Aufnahme {self.sim} läuft · Ordner: {self.folder}"
 
     def stop(self) -> str:
         if self._thread is None:

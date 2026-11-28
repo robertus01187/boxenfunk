@@ -181,7 +181,8 @@ def test_presets_keep_separate_layouts(qtbot, tmp_path: Path):
     ctl.close()
     ctl2 = Controller(FakeSource(), cfg, tmp_path / "logos")
     qtbot.addWidget(ctl2.window)
-    assert ctl2.cfg["presets"]["zuschauen"]["positionen"]["delta"] == [333, 444]
+    presets = ctl2.cfg["spiele"]["lmu"]["presets"]
+    assert presets["zuschauen"]["positionen"]["delta"] == [333, 444]
     ctl2.close()
 
 

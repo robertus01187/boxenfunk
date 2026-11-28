@@ -144,6 +144,10 @@ class RaceState:
     player_id: str | None = None
     # Du schaust zu (Teamkollege fährt): player_id ist das Teamauto, player bleibt leer
     spectating: bool = False
+    # Wiederholung läuft (LMU: Steuerung des eigenen Autos = 3, iRacing: IsReplayPlaying)
+    replay: bool = False
+    # Du sitzt nicht im fahrbereiten Auto (Garage/Monitor), wie TinyPedal state.active()
+    garage: bool = False
 
     @property
     def time_remaining(self) -> float | None:

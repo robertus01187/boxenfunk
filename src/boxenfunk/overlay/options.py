@@ -138,3 +138,39 @@ def changed_only(options: tuple[Opt, ...], vals: dict[str, Any]) -> dict[str, An
     Standardwerte späterer Versionen wirken bei allem, was du nicht angefasst hast)."""
     d = defaults(options)
     return {k: v for k, v in vals.items() if k in d and v != d[k]}
+
+
+# Was es nur in einem Spiel gibt (wie ``ONLY`` in den Entwürfen design/*-einstellungen.html):
+# (Widget, Einstellung) → {Baustein/Auswahlwert oder None für die ganze Einstellung: Spiel}.
+# Im Einstellfenster wird es im anderen Spiel durchgestrichen.
+GAME_ONLY: dict[tuple[str, str], dict[str | None, str]] = {
+    ("standings", "spalten"): {"ve": "lmu"},
+    ("standings", "pit_req"): {None: "lmu"},
+    ("standings", "pit_req_farbe"): {None: "lmu"},
+    ("standings", "ve_ok"): {None: "lmu"},
+    ("standings", "ve_grenze1"): {None: "lmu"},
+    ("standings", "ve_mittel"): {None: "lmu"},
+    ("standings", "ve_grenze2"): {None: "lmu"},
+    ("standings", "ve_knapp"): {None: "lmu"},
+    ("relative", "kopf_bausteine"): {"vecap": "lmu", "tyrewear": "lmu"},
+    ("relative", "fuss_bausteine"): {"vecap": "lmu", "tyrewear": "lmu"},
+    ("relative", "pit_req"): {None: "lmu"},
+    ("relative", "pit_req_farbe"): {None: "lmu"},
+    ("energie", "basis"): {None: "lmu"},
+    ("energie", "bausteine"): {"ve": "lmu"},
+    ("inputs", "tc_markieren"): {None: "lmu"},
+    ("inputs", "tc_farbe"): {None: "lmu"},
+    ("inputs", "led_tc"): {None: "lmu"},
+    ("flaggen", "flaggen"): {"pit": "lmu"},
+}
+GAME_NAMES = {"lmu": "LMU", "iracing": "iRacing"}
+
+
+def only_in(widget: str, opt_key: str, choice: str | None = None) -> str | None:
+    """Spiel, in dem es diese Einstellung bzw. diesen Baustein nur gibt (sonst ``None``)."""
+    return GAME_ONLY.get((widget, opt_key), {}).get(choice)
+
+
+def available(widget: str, opt_key: str, game: str, choice: str | None = None) -> bool:
+    g = only_in(widget, opt_key, choice)
+    return g is None or g == game
