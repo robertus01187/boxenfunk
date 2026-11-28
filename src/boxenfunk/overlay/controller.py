@@ -34,14 +34,14 @@ from PySide6.QtWidgets import (
 from boxenfunk import __version__, updater
 from boxenfunk.core.teamcar import TeamCar, car_label
 from boxenfunk.core.tracker import SessionTracker
+from boxenfunk.overlay import style as style_mod
 from boxenfunk.overlay.anim import DEFAULT as ANIM_DEFAULT
 from boxenfunk.overlay.anim import KINDS as ANIM_KINDS
 from boxenfunk.overlay.anim import TEMPOS as ANIM_TEMPOS
 from boxenfunk.overlay.anim_preview import AnimPreview
-from boxenfunk.overlay import style as style_mod
+from boxenfunk.overlay.base import Overlay
 from boxenfunk.overlay.style import ORDER as STYLE_ORDER
 from boxenfunk.overlay.style import STYLES, apply_style
-from boxenfunk.overlay.base import Overlay
 from boxenfunk.overlay.widgets import (
     DeltaOverlay,
     EnergyOverlay,
