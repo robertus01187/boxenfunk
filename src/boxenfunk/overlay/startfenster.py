@@ -48,7 +48,14 @@ if TYPE_CHECKING:
     from boxenfunk.overlay.controller import Controller
 
 # Situationen mit Buchstaben (wie im Entwurf; „Z“ statt W/G, weil Boxenfunk „Zuschauen“ kennt)
-SIT_LETTERS = {"training": "T", "quali": "Q", "rennen": "R", "zuschauen": "Z"}
+SIT_LETTERS = {
+    "training": "T",
+    "quali": "Q",
+    "rennen": "R",
+    "wiederholung": "W",
+    "garage": "G",
+    "zuschauen": "Z",
+}
 
 # Was jedes Widget kann (Kurztext unter dem Namen)
 WIDGET_INFO = {
@@ -504,7 +511,8 @@ def _widgets_page(ctl: Controller) -> QWidget:
     lay.addLayout(grid)
     lay.addWidget(
         _hint(
-            "Buchstaben = Situationen: T Training · Q Quali · R Rennen · Z Zuschauen (Teamauto). "
+            "Buchstaben = Situationen: T Training · Q Quali · R Rennen · W Wiederholung · G Garage · "
+            "Z Zuschauen (Teamauto). "
             "Blau = Widget dort sichtbar. Der Schalter gilt für die gerade aktive Voreinstellung."
         )
     )

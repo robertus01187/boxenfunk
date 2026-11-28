@@ -36,6 +36,7 @@ class FakeLmu:
         si.mSession = 10
         si.mLapDist = TRACK_LEN
         si.mGamePhase = 5
+        si.mInRealtime = True  # sitzt im Auto (nicht am Monitor)
         si.mEndET = 8 * 3600
         self.data.generic.events.SME_UPDATE_SCORING = 1
         self.data.generic.events.SME_UPDATE_TELEMETRY = 1

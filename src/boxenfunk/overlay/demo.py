@@ -45,7 +45,8 @@ PEN_CAR = 12  # hat eine offene Strafe
 
 
 class DemoRace:
-    def __init__(self, warmup_laps: float = 4.2) -> None:
+    def __init__(self, warmup_laps: float = 4.2, kind: SessionKind = SessionKind.RENNEN) -> None:
+        self.kind = kind
         self.rng = random.Random(397)
         self.tracker = SessionTracker()
         self.t = 0.0
@@ -177,7 +178,7 @@ class DemoRace:
         return RaceState(
             sim="LMU",
             wall_time=t,
-            session_kind=SessionKind.RENNEN,
+            session_kind=self.kind,
             session_no=1,
             session_time=1800.0 + t,
             session_end=3 * 3600.0,

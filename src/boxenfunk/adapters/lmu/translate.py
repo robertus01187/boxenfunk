@@ -224,6 +224,8 @@ def to_race_state(snap: dict[str, Any]) -> RaceState:
     cars: list[CarState] = []
     player = None
     player_id = None
+    replay = False
+    ignition = 0
     for cid, c in snap.get("c", {}).items():
         car = _car(cid, c)
         if car.position <= 0:
@@ -232,6 +234,8 @@ def to_race_state(snap: dict[str, Any]) -> RaceState:
         if car.is_player:
             player_id = cid
             player = _player(c)
+            replay = c.get("s", {}).get("mControl") == 3
+            ignition = int(_num((c.get("v") or {}).get("mIgnitionStarter")) or 0)
     cars.sort(key=lambda c: c.position)
     per_class: dict[str, int] = {}
     for car in cars:
@@ -258,4 +262,9 @@ def to_race_state(snap: dict[str, Any]) -> RaceState:
         cars=cars,
         player=player,
         player_id=player_id,
+        replay=replay,
+        # Wie TinyPedal (lmu_sharedmemory.isActive): aktiv = in Echtzeit oder Zündung an
+        garage=player_id is not None
+        and "mInRealtime" in i
+        and not (bool(i.get("mInRealtime")) or ignition > 0),
     )

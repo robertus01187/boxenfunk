@@ -1554,11 +1554,11 @@ class DeltaOverlay(Overlay):
             "choice",
             "best",
             choices=(
-                ("best", "Eigene Bestzeit (vom Spiel)"),
+                ("best", "Eigene Bestzeit"),
                 ("last", "Letzte Runde"),
                 ("stint", "Bestzeit im Stint"),
             ),
-            hint="Bestzeit: Wert von LMU. Letzte Runde und Stint: Boxenfunk zeichnet deine Runden "
+            hint="Eigene Bestzeit: Wert vom Spiel. Letzte Runde und Stint: Boxenfunk zeichnet deine Runden "
             "auf wie TinyPedal (erst ab der zweiten sauberen Runde).",
         ),
         Opt(
