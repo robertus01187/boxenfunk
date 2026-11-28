@@ -2,7 +2,7 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
-## [0.7.1] – 2026-11-28
+## [0.7.2] – 2026-11-28
 ### Hinzugefügt
 - Neues Widget „Sprit-Rechner“ nach Roberts Vorlage: Liter im Tank, Tankbalken, gefahrene und
   ungefähr gesamte Runden. Zeilen Ø (letzte 5 sauberen Runden), QUALI (schnellste Runde), LAST
