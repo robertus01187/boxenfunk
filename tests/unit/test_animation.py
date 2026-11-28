@@ -95,7 +95,7 @@ def test_reiter_animation_speichert_und_wirkt(qtbot, tmp_path: Path):
     tempo.setCurrentIndex(tempo.findData("langsam"))
     assert ctl._overlay("relative").anim.kind == "leuchten"
     assert preview.anim.tempo == "langsam"
-    ctl.tabs.setCurrentIndex(1)
+    ctl._open_widget_settings("relative")
     preview.next_step()
     assert not preview.grab().isNull()
     saved = json.loads(cfg.read_text(encoding="utf-8"))
