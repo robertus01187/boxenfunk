@@ -2,6 +2,14 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [0.7.2] – 2026-11-28
+### Hinzugefügt
+- Neues Widget „Sprit-Rechner“ nach Roberts Vorlage: Liter im Tank, Tankbalken, gefahrene und
+  ungefähr gesamte Runden. Zeilen Ø (letzte 5 sauberen Runden), QUALI (schnellste Runde), LAST
+  und -1 LAP mit Verbrauch pro Runde, Runden Rest, Nachtanken und Rest im Ziel. Unten die
+  BOX-Menge (Bedarf auf ganze Liter aufgerundet) mit Haken, wenn sie in einen Stopp passt.
+  Rechenweg wie TinyPedal module_fuel. Beim Zuschauen aus.
+
 ## [0.7.1] – 2026-11-28
 ### Hinzugefügt
 - Standings: Spaltenbreiten mit der Maus einstellen. Im Verschiebe-Modus erscheint oben rechts ein

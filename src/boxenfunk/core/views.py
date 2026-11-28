@@ -233,3 +233,94 @@ def energy_view(
         need_safe,
         stops,
     )
+
+
+# --- Sprit-Rechner -------------------------------------------------------------
+
+
+@dataclass
+class FuelCalcRow:
+    label: str  # "Ø", "QUALI", "LAST", "-1 LAP"
+    per_lap: float | None  # Verbrauch pro Runde (Liter)
+    laps_remain: float | None  # so viele Runden reicht der Tank jetzt
+    refuel: float | None  # so viel nachtanken, um ins Ziel zu kommen
+    fuel_at_end: float | None  # Rest im Ziel, wenn man die BOX-Menge tankt (negativ = fehlt)
+    show_per_lap: bool = True  # bei "-1 LAP" nur Nachtanken und Rest
+
+
+@dataclass
+class FuelCalcView:
+    level: float  # Liter im Tank
+    capacity: float | None
+    laps_done: int
+    laps_total: float | None  # ≈ Runden im ganzen Rennen
+    need_finish: float | None  # Liter, die man ab jetzt bis ins Ziel braucht (Ø)
+    rows: list[FuelCalcRow]
+    box: float | None  # Menge für den nächsten Stopp (Ø, auf ganze Liter aufgerundet)
+    fits: bool  # passt die BOX-Menge in einen Stopp (Tank groß genug)?
+
+
+def _quali_usage(tr: SessionTracker) -> float | None:
+    """Verbrauch der schnellsten sauberen Runde (volles Tempo wie im Qualifying)."""
+    laps = [
+        lap
+        for lap in tr.player.laps
+        if not lap.pit and lap.fuel and lap.fuel > 0 and lap.lap_time and lap.lap_time > 0
+    ]
+    if not laps:
+        return None
+    return min(laps, key=lambda lap: lap.lap_time).fuel
+
+
+def fuel_calc_view(st: RaceState, tr: SessionTracker, avg_laps: int = 5) -> FuelCalcView | None:
+    """Sprit-Rechner nach Roberts Vorlage. Rechenweg wie TinyPedal ``module_fuel``:
+    Nachtanken = Runden bis zum Ende × Verbrauch − Tankinhalt; Runden Rest = Tank / Verbrauch.
+    Je Zeile ein anderer Verbrauch: Ø der letzten Runden, schnellste Runde, letzte Runde und
+    Ø mit einer Runde weniger. „Fuel at end“ = Rest im Ziel, wenn man die BOX-Menge tankt."""
+    p = st.player
+    me = st.player_car()
+    if p is None or p.fuel is None or me is None:
+        return None
+    level = p.fuel
+    cap = p.fuel_capacity
+    race_left = race_laps_left(st, tr)
+    avg = tr.usage_average("fuel", avg_laps)
+    last = tr.consumption["fuel"].used_last_raw or tr.last_usage("fuel")
+    quali = _quali_usage(tr)
+    base = avg or last
+
+    def need(per: float | None, laps: float | None) -> float | None:
+        if not per or laps is None:
+            return None
+        return laps * per - level
+
+    box = None
+    need_base = need(base, race_left)
+    if need_base is not None:
+        box = float(math.ceil(max(0.0, need_base) - 1e-9))
+    rows = []
+    for label, per, laps, show in (
+        ("Ø", avg, race_left, True),
+        ("QUALI", quali, race_left, True),
+        ("LAST", last, race_left, True),
+        ("-1 LAP", base, None if race_left is None else max(0.0, race_left - 1), False),
+    ):
+        n = need(per, laps)
+        refuel = None if n is None else max(0.0, n)
+        end = None if n is None or box is None else box - n
+        rows.append(
+            FuelCalcRow(label, per, level / per if per else None, refuel, end, show_per_lap=show)
+        )
+    lap_into = max(0.0, min(1.0, me.lap_dist / st.track_length)) if st.track_length > 0 else 0.0
+    total = me.laps + lap_into + race_left if race_left is not None else None
+    fits = box is None or cap is None or box <= cap
+    return FuelCalcView(
+        level,
+        cap,
+        me.laps,
+        total,
+        None if need_base is None else need_base + level,
+        rows,
+        box,
+        fits,
+    )

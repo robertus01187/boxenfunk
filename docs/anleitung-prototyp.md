@@ -1,7 +1,7 @@
 # Anleitung: Overlay-Prototyp in Le Mans Ultimate ausprobieren
 
 Ab Version 0.3.0 zeigt `Boxenfunk.exe` die ersten Overlays live über LMU:
-**Standings, Relative, Delta, Inputs, VE & Sprit und Flaggen**. Das ist ein Prototyp: Aussehen nach den
+**Standings, Relative, Delta, Inputs, VE & Sprit, Sprit-Rechner und Flaggen**. Das ist ein Prototyp: Aussehen nach den
 Entwürfen aus dem Design-Thread, aber noch ohne Einstellungsfenster je Widget, ohne Taste zum
 Ein-/Ausblenden und nur für LMU.
 
@@ -72,6 +72,14 @@ Spiels vergleichen. Siehst du etwas Falsches, merk dir grob die Uhrzeit oder mac
 - **VE & Sprit:** Stand und Restrunden (Durchschnitt der letzten 5 sauberen Runden), der knappere
   Wert gelb markiert. Kasten „+1 Runde“: wie viel du pro Runde verbrauchen darfst, um eine Runde
   länger zu fahren, und wie viel du dafür sparen musst.
+- **Sprit-Rechner:** Oben Liter im Tank, Tankbalken (weißer Strich = so viel bräuchtest du ab jetzt
+  bis ins Ziel) und gefahrene / ungefähr gesamte Runden. Darunter vier Zeilen mit je einem
+  Verbrauch: **Ø** (Schnitt der letzten 5 sauberen Runden), **QUALI** (Verbrauch deiner schnellsten
+  Runde = volles Tempo), **LAST** (letzte Runde) und **-1 LAP** (Ø, aber eine Runde weniger bis ins
+  Ziel). Je Zeile: Verbrauch pro Runde, Runden, die der Tank noch reicht, wie viel du nachtanken
+  musst und was im Ziel übrig bleibt, wenn du die BOX-Menge tankst (rot = fehlt). **BOX** = Ø-Bedarf
+  auf ganze Liter aufgerundet; Haken = passt in einen Stopp, rotes Ausrufezeichen = Tank zu klein.
+  Beim Zuschauen aus (LMU liefert dann keinen Sprit).
 
 ## Was ich wissen möchte
 
