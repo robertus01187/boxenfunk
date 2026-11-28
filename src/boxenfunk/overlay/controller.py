@@ -171,7 +171,18 @@ class Controller(QObject):
         for o in self.overlays:
             sw, sh = self.cfg.get("strecken", {}).get(o.key, (1.0, 1.0))
             o.set_stretch(float(sw), float(sh))
-        self.overlays[0].only_my_class = self.cfg.get("standings_klassen") == "meine"
+        stand = self.overlays[0]
+        stand.only_my_class = self.cfg.get("standings_klassen") == "meine"
+        # Spaltenbreiten (Bleistift im Verschiebe-Modus) und lange Namen
+        stand.col_widths = {
+            k: float(v)
+            for k, v in self.cfg.get("standings_spalten", {}).items()
+            if k in stand.DEFAULT_W
+        }
+        stand.name_mode = (
+            "ausblenden" if self.cfg.get("standings_namen") == "ausblenden" else "kuerzen"
+        )
+        stand.relayout()
         for key in ANIM_WIDGETS:
             a = self._anim_cfg(key)
             self._overlay(key).anim.configure(a["art"], a["tempo"])
@@ -292,6 +303,20 @@ class Controller(QObject):
         cls_row.addStretch(1)
         lay.addLayout(cls_row)
 
+        # Standings: lange Namen und Spaltenbreiten
+        name_row = QHBoxLayout()
+        name_row.addWidget(QLabel("Zu lange Namen"))
+        self.name_box = QComboBox()
+        self.name_box.addItem("Vorname abkürzen (M. Mustermann)", "kuerzen")
+        self.name_box.addItem("Weich ausblenden", "ausblenden")
+        self.name_box.setCurrentIndex(self.name_box.findData(self.overlays[0].name_mode))
+        self.name_box.currentIndexChanged.connect(self._set_name_mode)
+        name_row.addWidget(self.name_box, 1)
+        reset_btn = QPushButton("Spaltenbreiten zurücksetzen")
+        reset_btn.clicked.connect(self._reset_columns)
+        name_row.addWidget(reset_btn)
+        lay.addLayout(name_row)
+
         # Zuschauen (Teamkollege fährt): welchem Auto die Overlays folgen
         spec_row = QHBoxLayout()
         spec_row.addWidget(QLabel("Beim Zuschauen folgen"))
@@ -332,6 +357,8 @@ class Controller(QObject):
             "LMU im Modus „Rahmenloses Fenster“ (Borderless) starten, sonst liegen die Overlays "
             "hinter dem Spiel.\n„Overlays verschieben“ drücken, Widgets mit der Maus ziehen und an "
             "der gelben Ecke unten rechts größer oder kleiner ziehen. Nochmal drücken zum Festsetzen. Im Rennen klickt man durch die Overlays hindurch.\n"
+            "Spaltenbreiten der Standings: im Verschiebe-Modus auf den Bleistift oben rechts "
+            "klicken, dann die gestrichelten Linien mit gedrückter Maustaste ziehen.\n"
             "Dieses Fenster schließen = Boxenfunk beenden."
         )
         hint.setObjectName("hint")
@@ -484,6 +511,17 @@ class Controller(QObject):
         st.set_data(st.state, st.tracker)
         self._save()
 
+    def _set_name_mode(self, _idx: int = 0) -> None:
+        st = self.overlays[0]
+        st.name_mode = self.name_box.currentData()
+        self.cfg["standings_namen"] = st.name_mode
+        st.update()
+        self._save()
+
+    def _reset_columns(self) -> None:
+        self.overlays[0].reset_columns()
+        self._save()
+
     def _toggle_move(self, on: bool) -> None:
         self.move_btn.setText("Fertig – Positionen festsetzen" if on else "Overlays verschieben")
         for o in self.overlays:
@@ -560,6 +598,7 @@ class Controller(QObject):
         self.cfg["skalen"] = {o.key: o.scale for o in self.overlays}
         self.cfg["strecken"] = {o.key: [o.stretch_w, o.stretch_h] for o in self.overlays}
         self.cfg["an"] = dict(self.enabled)
+        self.cfg["standings_spalten"] = dict(self.overlays[0].col_widths)
         self.cfg["teamauto"] = self.teamcar.to_cfg()
         if hasattr(self, "preset"):
             self.cfg.setdefault("presets", {})[self.preset] = {k: self.cfg[k] for k in PRESET_KEYS}

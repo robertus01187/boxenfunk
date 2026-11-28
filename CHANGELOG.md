@@ -10,6 +10,17 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionier
   BOX-Menge (Bedarf auf ganze Liter aufgerundet) mit Haken, wenn sie in einen Stopp passt.
   Rechenweg wie TinyPedal module_fuel. Beim Zuschauen aus.
 
+## [0.7.1] – 2026-11-28
+### Hinzugefügt
+- Standings: Spaltenbreiten mit der Maus einstellen. Im Verschiebe-Modus erscheint oben rechts ein
+  Bleistift; damit werden die Spalten gestrichelt angezeigt und lassen sich an der Linie breiter
+  oder schmaler ziehen. Jede Spalte hat eine Mindestbreite (der Inhalt passt immer noch ganz
+  hinein) und eine Höchstbreite. Ohne laufendes Spiel zeigt das Widget Beispielzeilen. Die Breiten
+  werden gespeichert („Spaltenbreiten zurücksetzen“ im Boxenfunk-Fenster stellt sie zurück).
+  Vorbild TinyPedal: dort sind die Spaltenbreiten feste Zahlen in der Einstellungsdatei.
+- Standings: zu lange Namen wahlweise mit abgekürztem Vornamen („M. Mustermann“, wie TinyPedals
+  „driver_name_shorten“) oder weich ausgeblendet, bevor die nächste Spalte beginnt.
+
 ## [0.7.0] – 2026-11-28
 ### Hinzugefügt
 - Animationen für Positionswechsel in Standings und Relative: Im Boxenfunk-Fenster gibt es
