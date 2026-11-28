@@ -94,6 +94,7 @@
 | W-53 | Boxenzeiten aus den Stopps **aller** Autos lernen, nicht nur aus meinen: Durchfahrt Boxengasse (Ein- bis Ausfahrt) und Standzeit getrennt nach mit/ohne Tanken, Reifenwechsel, Fahrerwechsel; bevorzugt gleiches Fahrzeug (z. B. Porsche), sonst gleiche Klasse. Grundlage für Circle of Doom und Strategie | Robert | ja | teilweise (Tanken nicht erkennbar) | mittel | T6 (Messung schon in T2/T8a) | ✅ |
 | W-54 | Update-Knopf (im Prototyp und in der fertigen App): lädt die neueste Version von GitHub, ersetzt die exe, Einstellungen bleiben erhalten | Robert | – | – | klein | 🔨 Prototyp 0.3.1, dann T7 | 🔨 |
 | W-55 | Prüfprogramm „Spiel gegen Overlay“: vergleicht laufend die Werte im Spiel mit denen im Overlay (z. B. Abstände in Relative, Plätze in Standings) und meldet Abweichungen | Robert | ja | ja | mittel | Prototyp / T4 | ✅ |
+| W-56 | Lenkrad-Knöpfe als Eingabe fürs Overlay (erweitert W-14): Aktionen frei belegbar, z. B. Strategie durchschalten, Overlays ein/aus, Standings-Ansicht wechseln, Flagge bestätigen. Belegung im Startfenster per „Knopf drücken zum Zuweisen“ | Robert | ja | ja | mittel | T7 (Grundlage), weitere Aktionen mit den jeweiligen Widgets | ✅ |
 | W-14 | Lenkradknopf statt Tastatur zum Ein-/Ausblenden | Projektplan | ja | ja | klein | T7 | ✅ |
 | W-15 | Boxenverlust je Strecke lernen und speichern | Projektplan | ja | ja | mittel | T6 | ✅ |
 | W-16 | Overcut als dritte Strategie, Safety-Car-/FCY-Modus | Projektplan | ja | ja | mittel | nach 1.0 | ⏸️ |
@@ -346,3 +347,10 @@ Ziel: eine Frage auf einen Blick beantworten: **„Wie oft muss ich noch rein un
 - **Standings:** mehrere Fehler und Formatierung (erste Spalte rutscht in die Positionswechsel) → Reparatur im Prototyp-Thread.
 - **Trend-Spalte (W-28):** wächst künftig von links nach rechts (siehe W-28).
 - **Flaggen:** noch nicht getestet.
+
+### W-56 Lenkrad-Knöpfe fürs Overlay ✅ (Robert, 28.11.2026)
+- **Wie:** Das Moza-Lenkrad meldet sich bei Windows als Spiele-Controller. Boxenfunk liest die Knöpfe nur mit (wie LMU auch); das Spiel wird dadurch nicht gestört. Unabhängig vom Spiel, also für LMU und iRacing gleich.
+- **Belegung:** im Startfenster neben den bestehenden Tasten (`overlay/system.py`, `startfenster.py`): Aktion wählen → Knopf am Lenkrad drücken → gespeichert. Auch Tastenkombinationen (Knopf halten + zweiter Knopf), damit wenige freie Knöpfe für viele Aktionen reichen.
+- **Konflikt mit LMU/iRacing:** Ist ein Knopf im Spiel schon belegt, reagieren **beide** (Spiel und Overlay). Darum: freie Knöpfe nutzen oder die Kombination mit einem „Shift“-Knopf. Boxenfunk warnt, wenn ein Knopf sehr oft gedrückt wird, sobald man fährt (Hinweis auf Doppelbelegung), kann die Spielbelegung aber nicht selbst sehen.
+- **Ideen für Aktionen:** Strategie A/B/C durchschalten (T6), Overlays ein/aus (W-14), Standings Gesamt/Klasse umschalten, Fuel-Calculator-Seite wechseln, Gelb-/Blau-Hinweis wegdrücken, später Sprechtaste für Sprachbefehle (W-51).
+- **Zwischenlösung schon jetzt:** Wer seine Lenkradknöpfe mit einem Hilfsprogramm auf Tastaturtasten legt (z. B. JoyToKey), kann die vorhandenen Boxenfunk-Tasten sofort per Lenkrad auslösen.
