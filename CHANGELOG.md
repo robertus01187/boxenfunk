@@ -2,7 +2,7 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
-## [0.6.3] – 2026-11-28
+## [0.6.2] – 2026-11-28
 ### Hinzugefügt
 - Standings: Spaltenbreiten mit der Maus einstellen. Im Verschiebe-Modus erscheint oben rechts ein
   Bleistift; damit werden die Spalten gestrichelt angezeigt und lassen sich an der Linie breiter
