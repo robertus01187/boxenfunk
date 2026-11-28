@@ -2,6 +2,16 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [0.7.0] – 2026-11-28
+### Hinzugefügt
+- Animationen für Positionswechsel in Standings und Relative: Im Boxenfunk-Fenster gibt es
+  jetzt den Reiter „Animation“. Je Widget wählbar: „Aus“ (sofort tauschen, wie TinyPedal),
+  „Gleiten“ (die Zeilen gleiten an ihren neuen Platz), „Gleiten + Aufleuchten“ (zusätzlich
+  kurz grün für gewonnen, rot für verloren) und „Überblenden“. Dazu das Tempo (schnell,
+  normal, langsam). Eine kleine Vorschau direkt im Reiter zeigt die Auswahl sofort.
+  TinyPedal selbst hat keine solche Animation; Boxenfunk behält dessen feste Zeilenplätze und
+  bewegt nur die Anzeige dazwischen. Neue Einstellung „animation“ in prototyp.json.
+
 ## [0.6.1] – 2026-11-15
 ### Behoben
 - Overlays erschienen beim Öffnen von Boxenfunk, obwohl LMU gar nicht lief: Boxenfunk las alte
