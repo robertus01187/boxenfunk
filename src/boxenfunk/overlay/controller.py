@@ -20,11 +20,13 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QComboBox,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QMessageBox,
     QPushButton,
     QSpinBox,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -32,6 +34,10 @@ from PySide6.QtWidgets import (
 from boxenfunk import __version__, updater
 from boxenfunk.core.teamcar import TeamCar, car_label
 from boxenfunk.core.tracker import SessionTracker
+from boxenfunk.overlay.anim import DEFAULT as ANIM_DEFAULT
+from boxenfunk.overlay.anim import KINDS as ANIM_KINDS
+from boxenfunk.overlay.anim import TEMPOS as ANIM_TEMPOS
+from boxenfunk.overlay.anim_preview import AnimPreview
 from boxenfunk.overlay.base import Overlay
 from boxenfunk.overlay.widgets import (
     DeltaOverlay,
@@ -52,6 +58,8 @@ PRESETS = (
     ("zuschauen", "Zuschauen (Teamauto)"),
 )
 PRESET_KEYS = ("an", "positionen", "skalen", "strecken")
+# Widgets mit Reiter „Animation“ (Positionswechsel)
+ANIM_WIDGETS = {"standings": "Standings", "relative": "Relative"}
 
 
 def situation_of(st) -> str:
@@ -87,6 +95,12 @@ QPushButton { background:#2c3038; border:1px solid #3a3f48; border-radius:4px; p
 QPushButton:checked { background:#4a6fb3; border-color:#4a6fb3; }
 QPushButton:hover { border-color:#6f9fd6; }
 QCheckBox { spacing:8px; padding:3px 0; }
+QTabWidget::pane { border:1px solid #3a3f48; border-radius:4px; top:-1px; }
+QTabBar::tab { background:#23262c; border:1px solid #3a3f48; padding:6px 14px; margin-right:2px;
+  border-top-left-radius:4px; border-top-right-radius:4px; }
+QTabBar::tab:selected { background:#2c3038; border-bottom-color:#2c3038; color:#ffffff; }
+QGroupBox { border:1px solid #3a3f48; border-radius:4px; margin-top:12px; padding:8px; }
+QGroupBox::title { subcontrol-origin:margin; left:8px; padding:0 4px; font-weight:600; }
 """
 
 
@@ -155,6 +169,9 @@ class Controller(QObject):
             sw, sh = self.cfg.get("strecken", {}).get(o.key, (1.0, 1.0))
             o.set_stretch(float(sw), float(sh))
         self.overlays[0].only_my_class = self.cfg.get("standings_klassen") == "meine"
+        for key in ANIM_WIDGETS:
+            a = self._anim_cfg(key)
+            self._overlay(key).anim.configure(a["art"], a["tempo"])
         self.enabled = {o.key: self.cfg.get("an", {}).get(o.key, True) for o in self.overlays}
         energy = self._overlay("energie")
         energy.show_refuel = bool(self.cfg.get("energie_nachtanken", True))
@@ -206,13 +223,19 @@ class Controller(QObject):
         w.setObjectName("control")
         w.setWindowTitle(f"Boxenfunk {__version__} – Prototyp")
         w.setStyleSheet(CONTROL_STYLE)
-        lay = QVBoxLayout(w)
+        outer = QVBoxLayout(w)
         title = QLabel("Boxenfunk – Prototyp für Le Mans Ultimate")
         title.setObjectName("title")
-        lay.addWidget(title)
+        outer.addWidget(title)
         self.status = QLabel("Starte …")
         self.status.setObjectName("status")
-        lay.addWidget(self.status)
+        outer.addWidget(self.status)
+        self.tabs = QTabWidget()
+        outer.addWidget(self.tabs, 1)
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        self.tabs.addTab(page, "Allgemein")
+        self.tabs.addTab(self._build_anim_tab(), "Animation")
 
         # Voreinstellung je Situation: automatisch passend oder fest zum Bearbeiten
         pre_row = QHBoxLayout()
@@ -311,8 +334,62 @@ class Controller(QObject):
         hint.setObjectName("hint")
         hint.setWordWrap(True)
         lay.addWidget(hint)
-        w.resize(460, 600)
+        w.resize(480, 700)
         return w
+
+    # -- Reiter Animation (Positionswechsel in Standings und Relative) --
+
+    def _anim_cfg(self, key: str) -> dict:
+        a = dict(ANIM_DEFAULT)
+        a.update(self.cfg.get("animation", {}).get(key, {}))
+        return a
+
+    def _build_anim_tab(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        intro = QLabel(
+            "Wie die Zeilen ihre Plätze tauschen, wenn jemand überholt. Die Vorschau zeigt "
+            "die Auswahl sofort."
+        )
+        intro.setObjectName("hint")
+        intro.setWordWrap(True)
+        lay.addWidget(intro)
+        self.anim_boxes: dict[str, tuple[QComboBox, QComboBox, AnimPreview]] = {}
+        for key, label in ANIM_WIDGETS.items():
+            grp = QGroupBox(label)
+            g = QVBoxLayout(grp)
+            row = QHBoxLayout()
+            row.addWidget(QLabel("Art"))
+            kind = QComboBox()
+            for k, name in ANIM_KINDS:
+                kind.addItem(name, k)
+            row.addWidget(kind, 1)
+            row.addWidget(QLabel("Tempo"))
+            tempo = QComboBox()
+            for k, name in ANIM_TEMPOS:
+                tempo.addItem(name, k)
+            row.addWidget(tempo)
+            g.addLayout(row)
+            preview = AnimPreview(key)
+            g.addWidget(preview)
+            lay.addWidget(grp)
+            a = self._anim_cfg(key)
+            kind.setCurrentIndex(max(0, kind.findData(a["art"])))
+            tempo.setCurrentIndex(max(0, tempo.findData(a["tempo"])))
+            preview.configure(a["art"], a["tempo"])
+            kind.currentIndexChanged.connect(lambda _i, k=key: self._set_anim(k))
+            tempo.currentIndexChanged.connect(lambda _i, k=key: self._set_anim(k))
+            self.anim_boxes[key] = (kind, tempo, preview)
+        lay.addStretch(1)
+        return page
+
+    def _set_anim(self, key: str) -> None:
+        kind, tempo, preview = self.anim_boxes[key]
+        art, tmp = kind.currentData(), tempo.currentData()
+        self.cfg.setdefault("animation", {})[key] = {"art": art, "tempo": tmp}
+        preview.configure(art, tmp)
+        self._overlay(key).anim.configure(art, tmp)
+        self._save()
 
     def _toggle(self, key: str, on: bool) -> None:
         self.enabled[key] = on
