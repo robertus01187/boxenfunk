@@ -37,6 +37,7 @@ from boxenfunk.overlay.widgets import (
     DeltaOverlay,
     EnergyOverlay,
     FlagsOverlay,
+    FuelCalcOverlay,
     InputsOverlay,
     Logos,
     RelativeOverlay,
@@ -74,6 +75,7 @@ DEFAULT_POS = {
     "delta": (0.44, 0.04),
     "inputs": (0.40, 0.84),
     "energie": (0.72, 0.30),
+    "spritrechner": (0.72, 0.06),
     "flaggen": (0.44, 0.16),
     "reifen": (0.84, 0.72),
 }
@@ -147,6 +149,7 @@ class Controller(QObject):
             DeltaOverlay(sizes.get("delta", base)),
             InputsOverlay(sizes.get("inputs", base)),
             EnergyOverlay(sizes.get("energie", base)),
+            FuelCalcOverlay(sizes.get("spritrechner", base)),
             FlagsOverlay(sizes.get("flaggen", base)),
             TyresOverlay(sizes.get("reifen", base)),
         ]

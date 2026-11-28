@@ -183,3 +183,27 @@ def test_presets_keep_separate_layouts(qtbot, tmp_path: Path):
     qtbot.addWidget(ctl2.window)
     assert ctl2.cfg["presets"]["zuschauen"]["positionen"]["delta"] == [333, 444]
     ctl2.close()
+
+
+def test_fuel_calc_matches_template_math():
+    """Sprit-Rechner: Fuel at end = BOX-Menge − Bedarf, BOX = Ø-Bedarf auf ganze Liter auf."""
+    from boxenfunk.core.views import fuel_calc_view
+
+    src = FakeSource()
+    tr = SessionTracker()
+    v = None
+    for _ in range(2000):
+        st = src.poll()
+        tr.update(st)
+        v = fuel_calc_view(st, tr) or v
+    assert v is not None
+    assert [r.label for r in v.rows] == ["Ø", "QUALI", "LAST", "-1 LAP"]
+    avg = v.rows[0]
+    if avg.refuel is not None and v.box is not None:
+        assert v.box >= avg.refuel and v.box - avg.refuel < 1.0 + 1e-6
+        for r in v.rows:
+            if r.refuel and r.fuel_at_end is not None:
+                assert abs(r.fuel_at_end - (v.box - r.refuel)) < 1e-6
+        # Eine Runde weniger braucht genau einen Ø-Verbrauch weniger
+        if avg.refuel > avg.per_lap:
+            assert abs(avg.refuel - v.rows[3].refuel - avg.per_lap) < 1e-6

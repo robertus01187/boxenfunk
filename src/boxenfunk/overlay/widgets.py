@@ -15,7 +15,7 @@ from PySide6.QtSvg import QSvgRenderer
 
 from boxenfunk.core.flags import Flag, FlagState
 from boxenfunk.core.heatmap import COMPOUND_COLOR, COMPOUND_SYMBOL, brake_color, tyre_color
-from boxenfunk.core.views import energy_view, standings_blocks
+from boxenfunk.core.views import energy_view, fuel_calc_view, standings_blocks
 from boxenfunk.model.race_state import CarState, PitState, SessionKind
 from boxenfunk.overlay.base import (
     CENTER,
@@ -938,6 +938,171 @@ class EnergyOverlay(Overlay):
         return y + 2 * s
 
 
+# --- Sprit-Rechner ------------------------------------------------------------
+
+FC_AMBER = QColor("#f5b335")
+FC_ROWS = {"Ø": RED, "QUALI": OB, "LAST": GAIN, "-1 LAP": ME_BAR}
+
+
+class FuelCalcOverlay(Overlay):
+    """Sprit-Rechner nach Roberts Vorlage (28.11.): Tank, Runden, und je Verbrauch
+    (Ø, schnellste Runde, letzte Runde, eine Runde weniger) Nachtanken und Rest im Ziel.
+    Rechenweg wie TinyPedal ``module_fuel`` (siehe ``core.views.fuel_calc_view``)."""
+
+    key = "spritrechner"
+    title = "Sprit-Rechner"
+    needs_driver = True  # beim Zuschauen liefert LMU keinen Sprit
+
+    W, HEAD, COLS, ROW, FOOT = 360, 32, 22, 28, 34
+
+    def __init__(self, scale: float = 1.0) -> None:
+        self._v = None
+        super().__init__(scale)
+
+    def on_data(self) -> None:
+        self._v = fuel_calc_view(self.state, self.tracker) if self.state and self.tracker else None
+
+    def preferred_size(self) -> tuple[float, float]:
+        s = self.scale
+        return self.W * s, (self.HEAD + self.COLS + 4 * self.ROW + self.FOOT + 6) * s
+
+    def min_size(self) -> tuple[float, float]:
+        return 260 * self.scale, self.HEAD * self.scale
+
+    def paint_overlay(self, p: QPainter) -> None:
+        v = self._v
+        if v is None:
+            return
+        s = self.scale
+        w, h = self.width(), self.height()
+        fx = w / (self.W * s)  # gestreckte Breite: Spalten wandern mit
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(14, 16, 20, 232))
+        p.drawRoundedRect(QRectF(0, 0, w, h), 5 * s, 5 * s)
+
+        # Kopfzeile: Zapfsäule, Liter, Tankbalken, Runden
+        hh = self.HEAD * s
+        self._pump(p, 16 * s, hh / 2, 8 * s)
+        p.setFont(ov_font(19 * s, 700))
+        lvl = f"{v.level:.1f}"
+        text(p, 32 * s, 0, 80 * s, hh, lvl, WHITE)
+        lw = p.fontMetrics().horizontalAdvance(lvl)
+        p.setFont(ov_font(12 * s, 700))
+        text(p, 34 * s + lw, 2 * s, 20 * s, hh, "L", WHITE)
+        bx, bw = 124 * s * fx, 110 * s * fx
+        by = hh / 2 - 2.5 * s
+        p.fillRect(QRectF(bx, by, bw, 5 * s), QColor(255, 255, 255, 40))
+        if v.capacity:
+            frac = max(0.0, min(1.0, v.level / v.capacity))
+            p.fillRect(QRectF(bx, by, bw * frac, 5 * s), RED)
+            # Strich: so viel Sprit bräuchte man ab jetzt bis ins Ziel
+            if v.need_finish is not None and 0 < v.need_finish <= v.capacity:
+                mx = bx + bw * v.need_finish / v.capacity
+                p.fillRect(QRectF(mx - 1 * s, by - 3 * s, 2 * s, 11 * s), WHITE)
+        p.setFont(ov_font(11 * s, 700))
+        text(p, 246 * s * fx, 0, 40 * s, hh, "LAPS", DIM)
+        p.setFont(ov_font(15 * s, 700))
+        total = f"{v.laps_total:.2f}" if v.laps_total is not None else "–"
+        text(p, 0, 0, w - 10 * s, hh, f"{v.laps_done} / ≈ {total}", WHITE, RIGHT)
+        p.fillRect(QRectF(0, hh, w, 1 * s), QColor(255, 255, 255, 30))
+
+        # Spaltenköpfe
+        cols = [(112, "PER LAP"), (196, "LAPS REMAIN"), (276, "REFUEL"), (330, "FUEL AT END")]
+        cw = 84 * s * fx
+        y = hh
+        if y + self.COLS * s > h:
+            return
+        p.setFont(ov_font(9.5 * s, 700))
+        for cx, name in cols:
+            text(p, cx * s * fx - cw / 2, y, cw, self.COLS * s, name, DIM, CENTER)
+        y += self.COLS * s
+
+        # Zeilen
+        rh = self.ROW * s
+        for i, r in enumerate(v.rows):
+            if y + rh > h:
+                return
+            p.fillRect(QRectF(0, y, w, rh), QColor(255, 255, 255, 16 if i % 2 == 0 else 6))
+            p.fillRect(QRectF(5 * s, y + 5 * s, 3 * s, rh - 10 * s), FC_ROWS.get(r.label, WHITE))
+            p.setFont(ov_font(13 * s, 700))
+            text(p, 16 * s, y, 80 * s, rh, r.label, WHITE)
+            p.setFont(ov_font(15 * s, 700))
+            vals = [
+                (f"{r.per_lap:.2f}" if r.per_lap and r.show_per_lap else "–", WHITE),
+                (f"{r.laps_remain:.2f}" if r.laps_remain and r.show_per_lap else "–", WHITE),
+                (f"+{r.refuel:.2f}" if r.refuel is not None else "–", FC_AMBER),
+            ]
+            if r.fuel_at_end is None:
+                vals.append(("–", WHITE))
+            else:
+                e = r.fuel_at_end
+                vals.append((f"{'+' if e >= 0 else '−'}{abs(e):.2f}", GAIN if e >= 0 else RED))
+            for (cx, _), (val, col) in zip(cols, vals, strict=True):
+                if val == "–":
+                    col = DIM
+                text(p, cx * s * fx - cw / 2, y, cw, rh, val, col, CENTER)
+            y += rh
+
+        # Fußzeile: so viel beim nächsten Stopp tanken
+        fh = self.FOOT * s
+        if y + fh > h:
+            return
+        y += 3 * s
+        p.fillRect(QRectF(0, y, w, 1 * s), QColor(255, 255, 255, 30))
+        cy = y + fh / 2
+        p.fillRect(QRectF(10 * s, cy - 4 * s, 8 * s, 8 * s), RED)
+        p.setFont(ov_font(13 * s, 700))
+        text(p, 26 * s, y, 40 * s, fh, "BOX", DIM)
+        p.setFont(ov_font(15 * s, 700))
+        box = f"+{v.box:.1f} L" if v.box is not None else "–"
+        text(p, 62 * s, y, 120 * s, fh, box, FC_AMBER if v.fits else RED)
+        # Rechts: Haken = passt in einen Stopp, sonst Ausrufezeichen (Tank zu klein)
+        ok = v.box is not None and v.fits
+        self._box_icon(p, w - 40 * s, cy, ok, v.box is None)
+
+    @staticmethod
+    def _pump(p: QPainter, cx: float, cy: float, r: float) -> None:
+        """Zapfsäule als einfaches Zeichen."""
+        p.save()
+        p.setPen(QPen(WHITE, r * 0.22))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(QRectF(cx - r * 0.8, cy - r, r * 1.1, r * 2), r * 0.15, r * 0.15)
+        p.drawLine(QPointF(cx - r * 0.8, cy - r * 0.2), QPointF(cx + r * 0.3, cy - r * 0.2))
+        path = QPainterPath(QPointF(cx + r * 0.3, cy - r * 0.6))
+        path.lineTo(cx + r * 0.75, cy - r * 0.3)
+        path.lineTo(cx + r * 0.75, cy + r * 0.6)
+        path.lineTo(cx + r * 0.95, cy + r * 0.6)
+        path.lineTo(cx + r * 0.95, cy - r * 0.5)
+        p.drawPath(path)
+        p.restore()
+
+    def _box_icon(self, p: QPainter, x: float, cy: float, ok: bool, empty: bool) -> None:
+        s = self.scale
+        col = DIM if empty else (GAIN if ok else RED)
+        p.save()
+        p.setPen(QPen(QColor(255, 255, 255, 60), 1 * s))
+        p.setBrush(QColor(255, 255, 255, 14))
+        p.drawRoundedRect(QRectF(x, cy - 11 * s, 30 * s, 22 * s), 3 * s, 3 * s)
+        p.setPen(QPen(col, 2 * s))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        if empty:
+            p.drawLine(QPointF(x + 10 * s, cy), QPointF(x + 20 * s, cy))
+        elif ok:
+            p.drawPolyline(
+                QPolygonF(
+                    [
+                        QPointF(x + 9 * s, cy),
+                        QPointF(x + 13.5 * s, cy + 4.5 * s),
+                        QPointF(x + 21 * s, cy - 5 * s),
+                    ]
+                )
+            )
+        else:
+            p.drawLine(QPointF(x + 15 * s, cy - 6 * s), QPointF(x + 15 * s, cy + 2 * s))
+            p.drawPoint(QPointF(x + 15 * s, cy + 6 * s))
+        p.restore()
+
+
 # --- Flaggen ------------------------------------------------------------------
 
 # Farben aus dem Flaggen-Muster: (Fläche, Schrift)
@@ -1162,6 +1327,7 @@ ALL_OVERLAYS = (
     DeltaOverlay,
     InputsOverlay,
     EnergyOverlay,
+    FuelCalcOverlay,
     FlagsOverlay,
     TyresOverlay,
 )
