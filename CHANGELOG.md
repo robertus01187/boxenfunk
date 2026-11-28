@@ -2,6 +2,29 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [0.8.1] – 2026-11-28
+### Hinzugefügt
+- Alle Einstellungen aus den Entwürfen, die LMU hergibt, für jedes Widget unter „Bearbeiten“:
+  Reiter links, Schalter, Auswahlfelder, Zahlen, Schieberegler, Farben (mit „wie Style“) und
+  Bausteinlisten zum An-/Abhaken und Verschieben. Rechts eine Live-Vorschau mit einem
+  Beispielrennen, damit man jede Änderung sofort sieht, auch ohne laufendes Spiel. Gespeichert wird
+  nur, was vom Standard abweicht; „Alles zurücksetzen“ je Widget. Vorbild TinyPedal
+  (`setting/default_widget.py`: show_*-Schalter, Farben, display_order_*).
+- Standings: Klassen, Kopfzeile mit Bausteinen, Anzahl Top/um mich/andere Klassen, Abstand,
+  Namen, Spalten (neu: Strafen), Box-Anzeige mit Farben, VE-Farben und Grenzen, Zeilenhelligkeit.
+- Relative: Anzahl Autos, Autos in der Box, Kopf- und Fußzeile mit Bausteinen, Farben.
+- Delta: Vergleich mit Bestzeit, letzter Runde oder Bestzeit im Stint (eigene Aufzeichnung wie
+  TinyPedal module_delta), Skala, Richtung, Zahl/Pfeil/Balken, Vergleichszeit, geschätzte Runde.
+- Inputs: Zeitfenster, Linien je Pedal, Balken, Gang, Lenkrad (einfach/rund/F1/GT), km/h oder
+  mph, Farben, ABS/TC markieren, Drehzahl-LEDs.
+- VE & Sprit: Basis, Ziel +1/+2, Schnitt, Bausteine in eigener Reihenfolge, Nachtank-Tabelle,
+  Farben und Warnung. Sprit-Rechner: Reserve, Schnitt, Zeilen, BOX-Zeile, Farben.
+- Flaggen: Richtung, Aussehen, Einblenden, welche Flaggen, Gelb vor/hinter, nur im Rennen,
+  Sprit-Warnung, Dauer der grünen Flagge. Neu: weiße Flagge (letzte Runde).
+- Reifen: neue kompakte Ansicht mit Wasser/Öl, Temperatur Lauffläche oder Kern, °C/kPa oder
+  °F/psi, Inhalte einzeln, Farben nach Mischung oder eigenen Grenzen.
+- Daten: Wasser- und Öltemperatur und Bremsbalance aus LMU.
+
 ## [0.8.0] – 2026-11-28
 ### Hinzugefügt
 - Styles zum Ausprobieren: Im Startfenster unter „Einstellungen“ lässt sich der

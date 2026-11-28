@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QComboBox,
-    QDialog,
     QFrame,
     QGridLayout,
     QGroupBox,
@@ -32,9 +31,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QSpinBox,
     QStackedWidget,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -681,97 +678,14 @@ def _settings_page(ctl: Controller) -> QWidget:
 
 
 def _build_dialogs(ctl: Controller, parent: QWidget) -> None:
+    """Je Widget ein Einstellfenster (overlay/einstellungen.py), Reiter aus ``OPTIONS``."""
+    from boxenfunk.overlay.einstellungen import build_dialog
+
     ctl.widget_dialogs = {}
     ctl.anim_boxes = {}
     for o in ctl.overlays:
-        d = QDialog(parent)
-        d.setWindowTitle(f"{o.title} – Einstellungen")
-        d.setStyleSheet(START_STYLE)
-        dl = QVBoxLayout(d)
-        tabs = QTabWidget()
-        dl.addWidget(tabs)
-        general = QWidget()
-        gl = QVBoxLayout(general)
-        tabs.addTab(general, "Allgemein")
-        filled = _fill_general(ctl, o.key, gl, parent)
-        if o.key in ("standings", "relative"):
-            tabs.addTab(_anim_tab(ctl, o.key), "Animation")
-        if not filled:
-            gl.addWidget(
-                _hint(
-                    "Für dieses Widget gibt es noch keine eigenen Einstellungen. Position und Größe "
-                    "stellst du mit „Overlay verschieben“ direkt auf dem Bildschirm ein."
-                )
-            )
-        gl.addStretch(1)
-        close = QPushButton("Schließen")
-        close.clicked.connect(d.accept)
-        hb = QHBoxLayout()
-        hb.addStretch(1)
-        hb.addWidget(close)
-        dl.addLayout(hb)
-        d.resize(460, 380)
-        ctl.widget_dialogs[o.key] = (d, tabs)
-
-
-def _fill_general(ctl: Controller, key: str, gl: QVBoxLayout, parent: QWidget) -> bool:
-    if key == "standings":
-        row = QHBoxLayout()
-        row.addWidget(_lab("Zeigen"))
-        grp = QButtonGroup(parent)
-        cur = ctl.cfg.get("standings_klassen", "alle")
-        ctl.class_buttons = {}
-        for k, label in (("alle", "Alle Klassen"), ("meine", "Nur meine Klasse")):
-            b = QPushButton(label)
-            b.setCheckable(True)
-            b.setChecked(k == cur)
-            b.clicked.connect(lambda _=False, kk=k: ctl._set_classes(kk))
-            grp.addButton(b)
-            ctl.class_buttons[k] = b
-            row.addWidget(b)
-        row.addStretch(1)
-        gl.addLayout(row)
-        row = QHBoxLayout()
-        row.addWidget(_lab("Zu lange Namen"))
-        ctl.name_box = QComboBox()
-        ctl.name_box.addItem("Vorname abkürzen (M. Mustermann)", "kuerzen")
-        ctl.name_box.addItem("Weich ausblenden", "ausblenden")
-        ctl.name_box.setCurrentIndex(ctl.name_box.findData(ctl.overlays[0].name_mode))
-        ctl.name_box.currentIndexChanged.connect(ctl._set_name_mode)
-        row.addWidget(ctl.name_box, 1)
-        gl.addLayout(row)
-        reset = QPushButton("Spaltenbreiten zurücksetzen")
-        reset.clicked.connect(ctl._reset_columns)
-        hb = QHBoxLayout()
-        hb.addWidget(reset)
-        hb.addStretch(1)
-        gl.addLayout(hb)
-        gl.addWidget(
-            _hint(
-                "Spaltenbreiten: „Overlay verschieben“, dann auf den Bleistift oben rechts am "
-                "Standings klicken und die gestrichelten Linien ziehen."
-            )
-        )
-        return True
-    if key == "energie":
-        e = ctl._overlay("energie")
-        ctl.refuel_cb = QCheckBox("Nachtanken bis zum Ende zeigen")
-        ctl.refuel_cb.setChecked(e.show_refuel)
-        ctl.refuel_cb.toggled.connect(lambda _on: ctl._set_refuel())
-        gl.addWidget(ctl.refuel_cb)
-        row = QHBoxLayout()
-        row.addWidget(_lab("Sicherheit"))
-        ctl.safety_box = QSpinBox()
-        ctl.safety_box.setRange(0, 5)
-        ctl.safety_box.setValue(e.safety_laps)
-        ctl.safety_box.setPrefix("+")
-        ctl.safety_box.setSuffix(" Rd")
-        ctl.safety_box.valueChanged.connect(lambda _v: ctl._set_refuel())
-        row.addWidget(ctl.safety_box)
-        row.addStretch(1)
-        gl.addLayout(row)
-        return True
-    return False
+        anim = _anim_tab(ctl, o.key) if o.key in ("standings", "relative") else None
+        ctl.widget_dialogs[o.key] = build_dialog(ctl, o, parent, anim)
 
 
 def _anim_tab(ctl: Controller, key: str) -> QWidget:

@@ -155,6 +155,12 @@ def _car(cid: str, c: dict[str, Any]) -> CarState:
     )
 
 
+def _bias(rear: Any) -> float | None:
+    """LMU meldet den Anteil hinten (0–1); angezeigt wird vorne in Prozent (TinyPedal)."""
+    f = _num(rear)
+    return None if f is None or not 0 < f < 1 else (1 - f) * 100
+
+
 def _player(c: dict[str, Any]) -> PlayerState:
     s = c.get("s", {})
     v = c.get("v", {})
@@ -200,6 +206,9 @@ def _player(c: dict[str, Any]) -> PlayerState:
         brake_temp=brake,
         tyre_compound_type=ctype,
         track_limits_points=_num(v.get("mTrackLimitsSteps")),
+        water_temp=_num(v.get("mEngineWaterTemp")),
+        oil_temp=_num(v.get("mEngineOilTemp")),
+        brake_bias=_bias(v.get("mRearBrakeBias")),
         input_time=now,
         gap_car_ahead=_num(v.get("mTimeGapCarAhead")),
         gap_car_behind=_num(v.get("mTimeGapCarBehind")),

@@ -2,7 +2,7 @@
 
 > Einzige Wahrheitsquelle zwischen Threads. Am Ende jedes Threads aktualisieren.
 
-**Stand:** 2026-11-15 · **Version:** 0.7.2 (Prototyp mit Teamauto beim Zuschauen, Reifen, Flaggen, Größe und Strecken per Maus; TinyPedal als Vorlage) · **Letzter Thread:** Overlay-Prototyp mit Aufnahmen
+**Stand:** 2026-11-28 · **Version:** 0.8.1 (alle LMU-Widget-Einstellungen unter „Bearbeiten“ mit Live-Vorschau) · **Letzter Thread:** Widget-Einstellungen LMU
 
 ## Erledigt
 - T0 (abgenommen: exe startet beim Nutzer, Fenster erscheint): Repo-Gerüst, `pyproject.toml`, Ordnerstruktur, leere Qt-App (Statusfenster, `--version`,
@@ -31,6 +31,14 @@
   (`core/track_timing.py`, schneller Eingabe-Weg, Update-Knopf `updater.py`, Abgleich
   `core/abgleich.py`). Prüfweg: Robert lässt beim Testen den LMU-Recorder mitlaufen, Abgleich
   läuft dann auf der Aufnahme.
+
+- Widget-Einstellungen LMU (v0.8.1, Branch `claude/project-thread-32jph5`): `overlay/options.py`
+  (Liste der Einstellungen je Widget, gespeichert unter `widget_einstellungen`, nur Abweichungen),
+  `overlay/einstellungen.py` (Einstellfenster mit Reitern und Live-Vorschau), `overlay/demo.py`
+  (Beispielrennen für die Vorschau), `core/delta.py` (eigenes Delta zu letzter Runde / Stint-Bestzeit
+  wie TinyPedal module_delta). Nicht gebaut: Wetter/Strategie/Circle-of-Doom (Widgets fehlen),
+  Einstellungen je Situation, Delta zu Feld-Bestzeit/Optimalrunde und Sektoren, Lock/Spin-LEDs,
+  Sprit-Planer vor dem Rennen, Flagge an eigenem Platz, Reifen „nächster Stopp“, Größe als Regler.
 
 ## Entscheidungen
 | ID | Entscheidung | Status |
