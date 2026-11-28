@@ -134,3 +134,53 @@ def test_own_delta_against_last_lap():
     assert tr.delta["last"] is not None and abs(tr.delta["last"]) < 0.1
     d = drive(3, 101.0, 100.0)
     assert 0.8 < d[-1] < 1.1
+
+
+def test_chip_board_drag_and_drop(qtbot, tmp_path: Path):
+    """Bausteine wie im Entwurf: in die Reihe ziehen, umsortieren, in die Ablage, Doppelklick."""
+    from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt
+    from PySide6.QtGui import QDropEvent
+
+    from boxenfunk.overlay.einstellungen import CHIP_MIME, ChipBoard
+
+    ctl = Controller(FakeSource(), tmp_path / "cfg.json", tmp_path / "logos")
+    qtbot.addWidget(ctl.window)
+    d, _ = ctl.widget_dialogs["energie"]
+    board = d.controls["bausteine"]
+    assert isinstance(board, ChipBoard)
+    start = board.value()
+    e = ctl._overlay("energie")
+    # Ersten Baustein ans Ende schieben
+    board.drop(start[0], True, None)
+    assert board.value() == [*start[1:], start[0]]
+    assert e.opt("bausteine") == board.value()
+    # In die Ablage = ausblenden
+    board.drop(start[1], False, None)
+    assert start[1] not in e.opt("bausteine")
+    assert start[1] in [c.key for c in board.pool.chips()]
+    # Doppelklick holt ihn zurück (ans Ende)
+    board.toggle(start[1])
+    assert e.opt("bausteine")[-1] == start[1]
+    # Echtes Ablegen mit der Maus: vor den ersten Baustein der Reihe
+    got = []
+    opt = next(o for o in e.OPTIONS if o.key == "bausteine")
+    solo = ChipBoard(opt, list(opt.default), got.append)
+    qtbot.addWidget(solo)
+    solo.resize(500, 200)
+    solo.show()
+    qtbot.waitExposed(solo)
+    first = solo.act.chips()[0]
+    qtbot.waitUntil(lambda: first.geometry().width() > 10)
+    last_key = solo.value()[-1]
+    mime = QMimeData()
+    mime.setData(CHIP_MIME, last_key.encode())
+    pos = first.geometry().topLeft() + QPoint(2, 3)
+    ev = QDropEvent(
+        QPointF(pos),
+        Qt.DropAction.MoveAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    solo.act.dropEvent(ev)
+    assert got[-1][0] == last_key
