@@ -2,6 +2,17 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [0.6.2] – 2026-11-28
+### Hinzugefügt
+- Standings: Spaltenbreiten mit der Maus einstellen. Im Verschiebe-Modus erscheint oben rechts ein
+  Bleistift; damit werden die Spalten gestrichelt angezeigt und lassen sich an der Linie breiter
+  oder schmaler ziehen. Jede Spalte hat eine Mindestbreite (der Inhalt passt immer noch ganz
+  hinein) und eine Höchstbreite. Ohne laufendes Spiel zeigt das Widget Beispielzeilen. Die Breiten
+  werden gespeichert („Spaltenbreiten zurücksetzen“ im Boxenfunk-Fenster stellt sie zurück).
+  Vorbild TinyPedal: dort sind die Spaltenbreiten feste Zahlen in der Einstellungsdatei.
+- Standings: zu lange Namen wahlweise mit abgekürztem Vornamen („M. Mustermann“, wie TinyPedals
+  „driver_name_shorten“) oder weich ausgeblendet, bevor die nächste Spalte beginnt.
+
 ## [0.6.1] – 2026-11-15
 ### Behoben
 - Overlays erschienen beim Öffnen von Boxenfunk, obwohl LMU gar nicht lief: Boxenfunk las alte

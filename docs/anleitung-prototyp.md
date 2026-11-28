@@ -29,6 +29,13 @@ Ein-/Ausblenden und nur für LMU.
 5. **Voreinstellungen:** Training, Quali, Rennen und Zuschauen haben je eigene Widgets, Positionen und Größen. „Automatisch“ nimmt die passende. Zum Bearbeiten oben die Voreinstellung wählen, dann verschieben und an/aus schalten; danach wieder „Automatisch“ wählen.
    **VE & Sprit:** „Nachtanken bis zum Ende“ an/aus und die Zahl der Sicherheitsrunden stellst du im Boxenfunk-Fenster ein.
 6. **Standings:** „Alle Klassen“ (jede Klasse mit Namen getrennt) oder „Nur meine Klasse“.
+   **Spaltenbreiten:** „Overlays verschieben“ drücken, dann oben rechts am Standings-Widget auf den
+   Bleistift klicken. Jede Spalte bekommt eine gestrichelte Linie am rechten Rand; die Linie mit
+   gedrückter Maustaste nach links oder rechts ziehen. Schmaler als der Inhalt geht nicht (die Linie
+   wird dann rot). Ohne laufendes Spiel zeigt das Widget dafür Beispielzeilen. Nochmal auf den
+   Bleistift oder „Fertig“ drücken zum Festsetzen. „Spaltenbreiten zurücksetzen“ stellt alles zurück.
+   **Zu lange Namen:** entweder „Vorname abkürzen“ (aus „Max Mustermann“ wird „M. Mustermann“) oder
+   „Weich ausblenden“ (der Name läuft vor der nächsten Spalte unsichtbar aus).
 7. **Zuschauen:** Fährt ein Teamkollege, folgen Standings, Relative, VE und Flaggen automatisch dem Auto, in dem du zuletzt gesessen hast. Unter „Beim Zuschauen folgen“ kannst du auch ein anderes Auto wählen. Delta, Inputs und Reifen sind dann aus, weil LMU diese Werte beim Zuschauen nicht liefert.
 8. **Einzelne Widgets aus:** Haken im Boxenfunk-Fenster entfernen.
 9. **Beenden:** Boxenfunk-Fenster schließen.

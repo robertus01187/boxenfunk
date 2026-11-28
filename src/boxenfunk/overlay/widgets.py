@@ -10,7 +10,17 @@ from collections import deque
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QFontMetricsF,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QPolygonF,
+)
 from PySide6.QtSvg import QSvgRenderer
 
 from boxenfunk.core.flags import Flag, FlagState
@@ -148,6 +158,90 @@ def class_color(cls: str) -> QColor:
     return QColor(160, 170, 185)
 
 
+def short_name(name: str) -> str:
+    """Vorname als Anfangsbuchstabe mit Punkt: "Max Mustermann" → "M. Mustermann".
+
+    Wie TinyPedal (``formatter.shorten_driver_name``), nur mit Leerzeichen nach dem Punkt.
+    """
+    parts = name.split()
+    if len(parts) < 2:
+        return name.strip()
+    return f"{parts[0][:1]}. {parts[-1]}"
+
+
+def fit_name(name: str, max_w: float, fm: QFontMetricsF, mode: str) -> tuple[str, bool]:
+    """Namen für eine Spaltenbreite wählen. Gibt (Text, läuft über) zurück.
+
+    mode "kuerzen": passt der volle Name nicht, wird der Vorname zum Anfangsbuchstaben.
+    mode "ausblenden": immer der volle Name. Was nicht passt, läuft weich aus (Fade).
+    """
+    if fm.horizontalAdvance(name) <= max_w:
+        return name, False
+    if mode == "kuerzen":
+        short = short_name(name)
+        return short, fm.horizontalAdvance(short) > max_w
+    return name, True
+
+
+def draw_fading_text(
+    p: QPainter, x: float, y: float, w: float, h: float, s: str, col: QColor, fade: float
+) -> None:
+    """Text links ausgerichtet, der am rechten Rand der Spalte weich unsichtbar wird."""
+    g = QLinearGradient(x + w - fade, 0, x + w, 0)
+    g.setColorAt(0.0, col)
+    end = QColor(col)
+    end.setAlpha(0)
+    g.setColorAt(1.0, end)
+    p.save()
+    p.setClipRect(QRectF(x, y, w, h))
+    p.setPen(QPen(QBrush(g), 1))
+    p.drawText(
+        QRectF(x, y, w * 3, h), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, s
+    )
+    p.restore()
+
+
+def _demo_blocks() -> list:
+    """Beispielzeilen, damit man die Spalten auch ohne laufendes Spiel einstellen kann."""
+    from boxenfunk.core.views import StandingsRow
+
+    cars = [
+        ("Lena Hoffmann", "7", "ferrari", 1, None, 0, "", [0.3, -0.2, 0.1]),
+        ("Jean-Baptiste Delacroix-Moreau", "51", "porsche", 2, "1.8", 1, "ob", [0.4, 0.2, -0.1]),
+        ("Du", "397", "porsche", 3, "4.2", -1, "pb", [None, 0.0, 0.0]),
+        ("Sofia Rinaldi", "88", "bmw", 4, "9.6", 0, "", [-0.5, -0.3, 0.2]),
+        ("Tom Berger", "12", "lexus", 5, "+1L", 2, "", [0.1, 0.6, 0.0]),
+    ]
+    rows = []
+    prev_gap = 0.0
+    for name, num, brand, pos, gap, gained, kind, trend in cars:
+        c = CarState(
+            car_id=num,
+            driver=name,
+            number=num,
+            team="",
+            model="",
+            brand=brand,
+            car_class="GT3",
+            position=pos,
+            class_position=pos,
+            laps=20,
+            last_lap=113.4 + pos * 0.3,
+            energy=0.85 - pos * 0.12,
+            tyre_compound="Medium",
+            is_player=name == "Du",
+            pit_stops=1,
+        )
+        try:
+            g = float(gap) if gap else 0.0
+        except ValueError:
+            g = prev_gap
+        interval = "" if gap is None else (gap if gap.startswith("+") else f"{g - prev_gap:.1f}")
+        prev_gap = g
+        rows.append(StandingsRow(c, gap or "", interval, gained or None, kind, 8, trend))
+    return [("GT3", rows)]
+
+
 class StandingsOverlay(Overlay):
     key = "standings"
     title = "Standings"
@@ -170,12 +264,179 @@ class StandingsOverlay(Overlay):
         ("t2", 2.6),
         ("t3", 2.6),
     )
+    DEFAULT_W = dict(COLS)
+    # Kurze Namen der Spalten, im Spalten-Bearbeitungsmodus über den Spalten
+    LABELS = {
+        "pos": "Pos",
+        "gain": "+/-",
+        "num": "Nr",
+        "name": "Name",
+        "logo": "Marke",
+        "gap": "Abst.",
+        "int": "Int.",
+        "last": "Letzte",
+        "tyre": "Reifen",
+        "ve": "VE",
+        "pit": "Stint",
+        "stops": "Stopps",
+        "t1": "T1",
+        "t2": "T2",
+        "t3": "T3",
+    }
+    # Mindestbreite: der breiteste übliche Inhalt muss noch ganz hineinpassen.
+    # (Beispieltext, Schriftgröße relativ, Zuschlag in Schrift-Einheiten)
+    MIN_CONTENT = {
+        "pos": ("88", 1.0, 0.55),
+        "gain": ("8", 1.0, 1.55),
+        "num": ("888", 1.0, 0.5),
+        "logo": ("", 1.0, 1.4),
+        "gap": ("+88L", 1.0, 0.45),
+        "int": ("+88L", 1.0, 0.45),
+        "last": ("8:88.8", 1.0, 0.5),
+        "tyre": ("", 1.0, 1.0),
+        "ve": ("100%", 0.95, 0.85),
+        "pit": ("GARAGE", 0.75, 0.3),
+        "stops": ("88", 1.0, 0.45),
+        "t1": ("8.8", 1.0, 0.45),
+        "t2": ("8.8", 1.0, 0.45),
+        "t3": ("8.8", 1.0, 0.45),
+    }
+    NAME_MIN, NAME_MAX = 4.0, 30.0
+    GRAB = 5  # so nah (Pixel) muss die Maus an einer gestrichelten Linie sein
 
     def __init__(self, scale: float = 1.0, logos: Logos | None = None) -> None:
         self.logos = logos or Logos(None)
         self._rows = 0
         self.only_my_class = False  # Einstellung „Standings: nur meine Klasse“
+        self.col_widths: dict[str, float] = {}  # eigene Breiten (Schrift-Einheiten)
+        self.name_mode = "kuerzen"  # oder "ausblenden"
+        self.col_edit = False  # Spalten-Bearbeitungsmodus (Bleistift)
+        self._col_drag: tuple[str, float, float] | None = None  # Spalte, Maus-x, Breite
+        self._col_hover: str | None = None
         super().__init__(scale)
+
+    # -- Spaltenbreiten --
+
+    def col_limits(self, name: str) -> tuple[float, float]:
+        """(kleinste, größte) Breite einer Spalte in Schrift-Einheiten."""
+        if name == "name":
+            return self.NAME_MIN, self.NAME_MAX
+        sample, rel, extra = self.MIN_CONTENT[name]
+        fm = QFontMetricsF(ov_font(100 * rel))
+        lo = fm.horizontalAdvance(sample) / 100 * rel + extra if sample else extra
+        lo = round(lo, 2)
+        return lo, max(lo + 2.0, self.DEFAULT_W[name] * 2.5)
+
+    def col_width(self, name: str) -> float:
+        lo, hi = self.col_limits(name)
+        return min(hi, max(lo, self.col_widths.get(name, self.DEFAULT_W[name])))
+
+    def set_col_width(self, name: str, units: float) -> None:
+        lo, hi = self.col_limits(name)
+        units = round(min(hi, max(lo, units)), 2)
+        if abs(units - self.DEFAULT_W[name]) < 0.01:
+            self.col_widths.pop(name, None)
+        else:
+            self.col_widths[name] = units
+        self.relayout()
+        self.update()
+
+    def reset_columns(self) -> None:
+        self.col_widths = {}
+        self.relayout()
+        self.update()
+
+    def set_col_edit(self, on: bool) -> None:
+        if on == self.col_edit:
+            return
+        if on:
+            # Breiter gezogenes Widget: den Zusatzplatz fest der Namen-Spalte geben, damit
+            # jede Spalte genau so breit ist, wie sie gezeichnet wird.
+            extra = self.width() - self.preferred_size()[0]
+            if extra > 1:
+                self.set_col_width("name", self.col_width("name") + extra / self.fs)
+            self.stretch_w = 1.0
+        self.col_edit = on
+        self._col_drag = None
+        self._col_hover = None
+        self.relayout()
+        self.update()
+
+    def set_locked(self, locked: bool) -> None:
+        if locked:
+            self.set_col_edit(False)
+        super().set_locked(locked)
+        self.on_data()
+        self.relayout()
+
+    def _boundaries(self) -> list[tuple[str, float]]:
+        """Rechte Kante (x in Pixel) jeder sichtbaren Spalte."""
+        out, x = [], 0.0
+        for n, w in self._cols():
+            x += w
+            out.append((n, x))
+        return out
+
+    def _col_at(self, px: float) -> str | None:
+        best = None
+        for n, x in self._boundaries():
+            d = abs(px - x)
+            if d <= max(self.GRAB, self.GRAB * self.scale) and (best is None or d < best[1]):
+                best = (n, d)
+        return best[0] if best else None
+
+    def _gutter(self) -> float:
+        """Im Verschiebe-Modus Platz rechts neben den Spalten für den Bleistift."""
+        return 0.0 if self.locked else 30 * self.scale
+
+    def _pencil_rect(self) -> QRectF:
+        k = 22 * self.scale
+        return QRectF(self.width() - k - 4 * self.scale, 2 * self.scale, k, k)
+
+    def mousePressEvent(self, e) -> None:  # noqa: N802
+        if not self.locked and e.button() == Qt.MouseButton.LeftButton:
+            pos = e.position()
+            if self._pencil_rect().contains(pos):
+                self.set_col_edit(not self.col_edit)
+                self.moved.emit()
+                return
+            if self.col_edit:
+                name = self._col_at(pos.x())
+                if name is not None:
+                    self._col_drag = (name, e.globalPosition().x(), self.col_width(name))
+                    return
+        super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, e) -> None:  # noqa: N802
+        if self._col_drag is not None:
+            name, x0, w0 = self._col_drag
+            self.set_col_width(name, w0 + (e.globalPosition().x() - x0) / self.fs)
+            return
+        if self.col_edit and not self.locked:
+            pos = e.position()
+            hover = self._col_at(pos.x())
+            if hover != self._col_hover:
+                self._col_hover = hover
+                self.update()
+            if hover is not None:
+                self.setCursor(Qt.CursorShape.SplitHCursor)
+                return
+        if not self.locked and self._pencil_rect().contains(e.position()):
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            return
+        super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e) -> None:  # noqa: N802
+        if self._col_drag is not None:
+            self._col_drag = None
+            self.moved.emit()  # speichern
+            self.update()
+            return
+        super().mouseReleaseEvent(e)
+
+    def _edge_at(self, pos) -> str:
+        # Im Spalten-Modus keine Breite an den Rändern ziehen (dort liegen die Spaltenlinien)
+        return "" if self.col_edit else super()._edge_at(pos)
 
     @property
     def fs(self) -> float:
@@ -194,7 +455,7 @@ class StandingsOverlay(Overlay):
         skip = {"t1", "t2", "t3"} - {f"t{k}" for k in range(1, n_trend + 1)}
         if not show_ve:
             skip.add("ve")
-        return [(n, w * self.fs) for n, w in self.COLS if n not in skip]
+        return [(n, self.col_width(n) * self.fs) for n, _ in self.COLS if n not in skip]
 
     can_stretch_h = False  # Höhe ergibt sich aus den Zeilen
 
@@ -204,7 +465,8 @@ class StandingsOverlay(Overlay):
 
     def on_data(self) -> None:
         if self.state is None or self.tracker is None:
-            self._blocks = []
+            # Ohne Spiel im Verschiebe-Modus: Beispielzeilen zum Einstellen der Spalten
+            self._blocks = [] if self.locked else _demo_blocks()
             return
         self._blocks = standings_blocks(
             self.state,
@@ -219,7 +481,7 @@ class StandingsOverlay(Overlay):
         return 0.8 * self.rh
 
     def preferred_size(self) -> tuple[float, float]:
-        width = sum(w for _, w in self._cols()) + 8 * self.scale
+        width = sum(w for _, w in self._cols()) + 8 * self.scale + self._gutter()
         blocks = getattr(self, "_blocks", [])
         n = sum(len(r) for _, r in blocks)
         gaps = sum(1 for _, rows in blocks for r in rows if r.gap_before)
@@ -234,10 +496,6 @@ class StandingsOverlay(Overlay):
 
     def paint_overlay(self, p: QPainter) -> None:
         st = self.state
-        s = self.scale
-        fs = self.fs
-        rh = self.rh
-        # Kopfzeile
         me = st.player_car()
         parts = [session_letter(st.session_kind)]
         if st.time_remaining is not None:
@@ -246,21 +504,37 @@ class StandingsOverlay(Overlay):
             parts.append(f"Rd {me.laps + 1}")
         if st.track_temp is not None:
             parts.append(f"Strecke {st.track_temp:.0f}°")
-        hdr = "   ".join(parts)
+        self._paint_all(p, "   ".join(parts))
+
+    def paint_placeholder(self, p: QPainter) -> None:
+        if self.locked:
+            return
+        if not self._blocks:
+            self.on_data()
+            self.relayout()
+        self._paint_all(p, "Beispiel (kein Spiel läuft)")
+
+    def _paint_all(self, p: QPainter, hdr: str) -> None:
+        s = self.scale
+        fs = self.fs
+        rh = self.rh
+        # Kopfzeile
         p.setFont(ov_font(fs * 1.1))
         hw = p.fontMetrics().horizontalAdvance(hdr) + 20 * s
         hh = rh * 1.25
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(HDR_BG)
-        p.drawRoundedRect(QRectF(0, 0, hw, hh), 4 * s, 4 * s)
-        text(p, 10 * s, 0, hw, hh, hdr, WHITE)
+        if not self.col_edit:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(HDR_BG)
+            p.drawRoundedRect(QRectF(0, 0, hw, hh), 4 * s, 4 * s)
+            text(p, 10 * s, 0, hw, hh, hdr, WHITE)
 
         y = hh + 6 * s
         cols = self._cols()
         # Breiter gezogen: der Platz geht an die Namen-Spalte
-        extra = max(0.0, self.width() - 8 * s - sum(w for _, w in cols))
+        extra = max(0.0, self.width() - 8 * s - self._gutter() - sum(w for _, w in cols))
         cols = [(n, w + extra if n == "name" else w) for n, w in cols]
         width = sum(w for _, w in cols)
+        top = y
         for cls, rows in self._blocks:
             self._class_label(p, cls, y, width)
             y += self.label_h
@@ -277,6 +551,60 @@ class StandingsOverlay(Overlay):
                 y += rh
             p.restore()
             y += 6 * s
+        if self.col_edit:
+            self._paint_col_edit(p, cols, top, y - 6 * s)
+        if not self.locked:
+            self._paint_pencil(p)
+
+    def _paint_col_edit(self, p: QPainter, cols, top: float, bottom: float) -> None:
+        """Spalten-Modus: Namen über den Spalten, gestrichelte Linien zum Ziehen."""
+        s, fs, hh = self.scale, self.fs, self.rh * 1.25
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(HDR_BG)
+        p.drawRoundedRect(QRectF(0, 0, sum(w for _, w in cols), hh), 4 * s, 4 * s)
+        x = 0.0
+        p.setFont(ov_font(fs * 0.62, 600))
+        dragging = self._col_drag[0] if self._col_drag else None
+        for n, w in cols:
+            active = n == (dragging or self._col_hover)
+            p.save()
+            p.setClipRect(QRectF(x, 0, w, hh))
+            text(p, x, 0, w, hh, self.LABELS[n], YELLOW if active else DIM, CENTER)
+            p.restore()
+            x += w
+            lo, hi = self.col_limits(n)
+            cur = self.col_width(n)
+            at_limit = cur <= lo + 0.01 or cur >= hi - 0.01
+            line = YELLOW if not active else (RED if at_limit else WHITE)
+            pen = QPen(line, (2.5 if active else 1.5) * max(1.0, s), Qt.PenStyle.DashLine)
+            p.setPen(pen)
+            p.drawLine(QPointF(x - 0.5, 2 * s), QPointF(x - 0.5, bottom))
+            p.setPen(Qt.PenStyle.NoPen)
+
+    def _paint_pencil(self, p: QPainter) -> None:
+        """Bleistift oben rechts: Spaltenbreiten bearbeiten an/aus."""
+        r = self._pencil_rect()
+        s = self.scale
+        p.save()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(YELLOW if self.col_edit else QColor(26, 30, 38, 235))
+        p.drawRoundedRect(r, 4 * s, 4 * s)
+        ink = QColor("#111") if self.col_edit else YELLOW
+        p.translate(r.center())
+        p.rotate(-45)
+        L, W = r.width() * 0.62, r.width() * 0.2
+        p.setBrush(ink)
+        p.drawRect(QRectF(-L / 2 + W * 0.9, -W / 2, L - W * 0.9, W))  # Schaft
+        p.drawPolygon(
+            QPolygonF(
+                [
+                    QPointF(-L / 2 + W * 0.7, -W / 2),
+                    QPointF(-L / 2, 0),
+                    QPointF(-L / 2 + W * 0.7, W / 2),
+                ]
+            )
+        )  # Spitze
+        p.restore()
 
     def _class_label(self, p: QPainter, cls: str, y: float, width: float) -> None:
         s, fs, h = self.scale, self.fs, self.label_h
@@ -312,11 +640,16 @@ class StandingsOverlay(Overlay):
                 p.setFont(ov_font(fs, 600, italic=True))
                 text(p, x, y, w - pad, rh, c.number, WHITE, RIGHT)
             elif name == "name":
-                p.setFont(ov_font(fs))
-                p.save()
-                p.setClipRect(QRectF(x, y, w, rh))
-                text(p, x + pad / 2, y, w * 2, rh, c.driver, DIM if c.in_pits else WHITE)
-                p.restore()
+                f = ov_font(fs)
+                p.setFont(f)
+                avail = w - pad
+                shown, over = fit_name(c.driver, avail, QFontMetricsF(f), self.name_mode)
+                col = DIM if c.in_pits else WHITE
+                if over:
+                    # Läuft vor der nächsten Spalte weich aus
+                    draw_fading_text(p, x + pad / 2, y, avail, rh, shown, col, min(2.0 * fs, avail))
+                else:
+                    text(p, x + pad / 2, y, w * 2, rh, shown, col)
             elif name == "logo":
                 draw_logo(p, self.logos, c, x, y, w, rh)
             elif name in ("gap", "int"):
