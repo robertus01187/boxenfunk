@@ -18,28 +18,38 @@ Ein-/Ausblenden und nur für LMU.
 ## Ausprobieren
 
 1. `Boxenfunk.exe` starten (Windows-Warnung: „Weitere Informationen“ → „Trotzdem ausführen“).
-   Es öffnet sich das kleine Boxenfunk-Fenster mit „Warte auf Le Mans Ultimate …“.
-2. LMU starten und auf die Strecke fahren. Sobald du im Auto sitzt, erscheinen die Overlays und im
-   Boxenfunk-Fenster steht „LMU verbunden“.
-3. **Verschieben:** Im Boxenfunk-Fenster auf **„Overlays verschieben“** klicken. Die Overlays
-   bekommen einen gelben gestrichelten Rahmen und lassen sich mit der Maus ziehen. Danach
-   **„Fertig – Positionen festsetzen“** klicken. Die Positionen werden gespeichert.
-   Tipp: Zum Verschieben im Spiel kurz mit Alt+Tab zum Boxenfunk-Fenster wechseln.
+   Es öffnet sich das Startfenster (ab 0.8.0): links die Seitenleiste mit den Bereichen
+   **Widgets**, **Voreinstellungen** und **Einstellungen**, unten der Spielstatus und der Knopf
+   **„Overlay verschieben“**.
+2. LMU starten und auf die Strecke fahren. Sobald du im Auto sitzt, erscheinen die Overlays und
+   links unten steht „LMU läuft“.
+3. **Verschieben:** **„Overlay verschieben“** klicken oder im Spiel **Strg+F10** drücken. Die
+   Overlays bekommen einen gelben gestrichelten Rahmen und lassen sich mit der Maus ziehen. Danach
+   **„Fertig – Positionen festsetzen“** klicken oder nochmal Strg+F10. Die Positionen werden gespeichert.
+   **F10** blendet alle Overlays aus und wieder ein.
 4. **Größe:** Im Verschiebe-Modus an der gelben Ecke unten rechts eines Widgets ziehen: alles wird gleichmäßig größer. An einer Kante (links, rechts, oben, unten) ziehen macht das Widget nur breiter oder höher; wird es zu eng, blendet es Teile aus. Jedes Widget merkt sich Größe und Form.
-5. **Voreinstellungen:** Training, Quali, Rennen und Zuschauen haben je eigene Widgets, Positionen und Größen. „Automatisch“ nimmt die passende. Zum Bearbeiten oben die Voreinstellung wählen, dann verschieben und an/aus schalten; danach wieder „Automatisch“ wählen.
-   **VE & Sprit:** „Nachtanken bis zum Ende“ an/aus und die Zahl der Sicherheitsrunden stellst du im Boxenfunk-Fenster ein.
-6. **Standings:** „Alle Klassen“ (jede Klasse mit Namen getrennt) oder „Nur meine Klasse“.
-   **Spaltenbreiten:** „Overlays verschieben“ drücken, dann oben rechts am Standings-Widget auf den
+5. **Widgets:** Jedes Widget hat eine Kachel mit kleiner Vorschau. Der grüne Schalter macht es in der
+   gerade aktiven Voreinstellung an oder aus. Die Buchstaben **T Q R Z** (Training, Quali, Rennen,
+   Zuschauen) zeigen, in welchen Situationen das Widget sichtbar ist; ein Klick schaltet um.
+   **„Bearbeiten“** öffnet die Einstellungen des Widgets.
+6. **Voreinstellungen:** Training, Quali, Rennen und Zuschauen haben je eigene Widgets, Positionen
+   und Größen. „Automatisch“ nimmt die passende. Zum Einrichten auf der Seite „Voreinstellungen“ bei
+   einer Situation **„Bearbeiten“** drücken (oder oben auf der Seite Widgets auswählen), dann
+   verschieben und an/aus schalten; danach **„Wieder automatisch wählen“**.
+7. **Standings (Bearbeiten):** „Alle Klassen“ oder „Nur meine Klasse“, zu lange Namen abkürzen oder
+   weich ausblenden, Spaltenbreiten zurücksetzen. Reiter „Animation“: wie die Zeilen beim Überholen
+   die Plätze tauschen (Aus, Gleiten, Gleiten + Aufleuchten, Überblenden) und wie schnell.
+   **Spaltenbreiten:** „Overlay verschieben“ drücken, dann oben rechts am Standings-Widget auf den
    Bleistift klicken. Jede Spalte bekommt eine gestrichelte Linie am rechten Rand; die Linie mit
-   gedrückter Maustaste nach links oder rechts ziehen. Schmaler als der Inhalt geht nicht (die Linie
-   wird dann rot). Ohne laufendes Spiel zeigt das Widget dafür Beispielzeilen. Nochmal auf den
-   Bleistift oder „Fertig“ drücken zum Festsetzen. „Spaltenbreiten zurücksetzen“ stellt alles zurück.
-   **Zu lange Namen:** entweder „Vorname abkürzen“ (aus „Max Mustermann“ wird „M. Mustermann“) oder
-   „Weich ausblenden“ (der Name läuft vor der nächsten Spalte unsichtbar aus).
-7. **Zuschauen:** Fährt ein Teamkollege, folgen Standings, Relative, VE und Flaggen automatisch dem Auto, in dem du zuletzt gesessen hast. Unter „Beim Zuschauen folgen“ kannst du auch ein anderes Auto wählen. Delta, Inputs und Reifen sind dann aus, weil LMU diese Werte beim Zuschauen nicht liefert.
-8. **Einzelne Widgets aus:** Haken im Boxenfunk-Fenster entfernen.
-9. **Animation:** Im Boxenfunk-Fenster oben auf den Reiter „Animation“. Für Standings und Relative getrennt wählen, wie die Zeilen bei einem Überholmanöver die Plätze tauschen (Aus, Gleiten, Gleiten + Aufleuchten, Überblenden) und wie schnell. Die Vorschau darunter zeigt es sofort.
-10. **Beenden:** Boxenfunk-Fenster schließen.
+   gedrückter Maustaste ziehen. Schmaler als der Inhalt geht nicht (die Linie wird dann rot).
+   **Relative (Bearbeiten):** Reiter „Animation“ wie bei den Standings.
+   **VE & Sprit (Bearbeiten):** „Nachtanken bis zum Ende“ an/aus und Sicherheitsrunden.
+8. **Einstellungen:** **Style** (design_1, design_2, design_3 = bisheriges Aussehen) für alle
+   Overlays, **Beim Zuschauen folgen** (welchem Auto die Overlays folgen, wenn ein Teamkollege
+   fährt), **Aufnahme**, **Nach Update suchen**, **Logo-Ordner**, automatische Update-Suche und
+   **Mit Windows starten** (Boxenfunk startet dann verkleinert und wartet auf LMU).
+9. **Zuschauen:** Fährt ein Teamkollege, folgen Standings, Relative, VE und Flaggen automatisch dem Auto, in dem du zuletzt gesessen hast. Delta, Inputs, Sprit-Rechner und Reifen sind dann aus, weil LMU diese Werte beim Zuschauen nicht liefert.
+10. **Beenden:** Startfenster schließen.
 
 ## Neue Version holen
 

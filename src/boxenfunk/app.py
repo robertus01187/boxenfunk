@@ -34,6 +34,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--ab-rennen", action="store_true", help="Beim Abspielen direkt zum Rennstart springen"
     )
+    parser.add_argument(
+        "--hintergrund",
+        action="store_true",
+        help="Startfenster nur verkleinert öffnen (Autostart mit Windows)",
+    )
     parser.add_argument("--einstellungen", metavar="DATEI", help="Andere Einstellungsdatei nutzen")
     return parser.parse_args(argv)
 
@@ -60,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     app.aboutToQuit.connect(ctl.close)
     ctl.show()
+    if args.hintergrund:
+        ctl.window.showMinimized()
 
     if args.quit_after > 0:
         QTimer.singleShot(args.quit_after, app.quit)

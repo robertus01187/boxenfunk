@@ -4,7 +4,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionier
 
 ## [0.8.0] – 2026-11-28
 ### Hinzugefügt
-- Styles zum Ausprobieren: Im Boxenfunk-Fenster (Reiter „Allgemein“, ganz oben) lässt sich der
+- Styles zum Ausprobieren: Im Startfenster unter „Einstellungen“ lässt sich der
   Style aller Overlays umschalten, sofort sichtbar und gespeichert. design_1 = schwarz mit
   kräftigen Klassenfarben (Platzfeld in Klassenfarbe, Klassen-Streifen im Relative, eigene Zeile
   mit hellem Rahmen, Schrift Roboto), design_2 = durchsichtig mit Grün-Türkis (Platz in
@@ -12,6 +12,16 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionier
   Entwürfe aus dem Design-Thread. Vorbild TinyPedal: dort gibt es Farbwerte je Widget,
   Klassenfarben in einer eigenen Datei und eine Schrift für alle Widgets; ein Style bündelt das.
 - Schriften Roboto und Inter (OFL-Lizenz) mitgeliefert.
+- Neues Startfenster nach dem abgenommenen Entwurf (Grundriss A): Seitenleiste mit Spiel
+  (LMU; iRacing folgt mit den iRacing-Overlays), Bereichen Widgets / Voreinstellungen /
+  Einstellungen, Spielstatus und „Overlay verschieben“. Widgets als Kacheln mit kleiner Vorschau
+  im aktiven Style, Schalter an/aus, Situations-Buchstaben T/Q/R/Z (anklickbar) und „Bearbeiten“
+  (Standings: Klassen, Namen, Spaltenbreiten, Animation; Relative: Animation; VE & Sprit:
+  Nachtanken). Seite Voreinstellungen mit aktiver Situation und „Bearbeiten“. Seite Einstellungen
+  mit Style, Zuschauen, Aufnahme, Updates, Logo-Ordner. Alle acht Widgets sind drin.
+- Tasten im Spiel (Windows): F10 Overlays aus/ein, Strg+F10 Overlay verschieben.
+- „Mit Windows starten“ (Autostart, startet verkleinert) und Schalter für die automatische
+  Update-Suche beim Start.
 
 ## [0.7.2] – 2026-11-28
 ### Hinzugefügt

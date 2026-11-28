@@ -17,31 +17,17 @@ from PySide6.QtCore import QObject, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
     QApplication,
-    QButtonGroup,
-    QCheckBox,
-    QComboBox,
-    QGroupBox,
-    QHBoxLayout,
-    QLabel,
     QMessageBox,
-    QPushButton,
-    QSpinBox,
-    QTabWidget,
-    QVBoxLayout,
     QWidget,
 )
 
 from boxenfunk import __version__, updater
 from boxenfunk.core.teamcar import TeamCar, car_label
 from boxenfunk.core.tracker import SessionTracker
-from boxenfunk.overlay import style as style_mod
+from boxenfunk.overlay import startfenster, system
 from boxenfunk.overlay.anim import DEFAULT as ANIM_DEFAULT
-from boxenfunk.overlay.anim import KINDS as ANIM_KINDS
-from boxenfunk.overlay.anim import TEMPOS as ANIM_TEMPOS
-from boxenfunk.overlay.anim_preview import AnimPreview
 from boxenfunk.overlay.base import Overlay
-from boxenfunk.overlay.style import ORDER as STYLE_ORDER
-from boxenfunk.overlay.style import STYLES, apply_style
+from boxenfunk.overlay.style import apply_style
 from boxenfunk.overlay.widgets import (
     DeltaOverlay,
     EnergyOverlay,
@@ -90,23 +76,6 @@ DEFAULT_POS = {
     "flaggen": (0.44, 0.16),
     "reifen": (0.84, 0.72),
 }
-
-CONTROL_STYLE = """
-QWidget { background:#1b1d21; color:#e9ecf1; font-family:'Segoe UI',sans-serif; font-size:13px; }
-QLabel#title { font-size:18px; font-weight:600; }
-QLabel#status { background:#23262c; border:1px solid #3a3f48; border-radius:4px; padding:6px 8px; }
-QLabel#hint { color:#9aa3b0; font-size:12px; }
-QPushButton { background:#2c3038; border:1px solid #3a3f48; border-radius:4px; padding:6px 12px; }
-QPushButton:checked { background:#4a6fb3; border-color:#4a6fb3; }
-QPushButton:hover { border-color:#6f9fd6; }
-QCheckBox { spacing:8px; padding:3px 0; }
-QTabWidget::pane { border:1px solid #3a3f48; border-radius:4px; top:-1px; }
-QTabBar::tab { background:#23262c; border:1px solid #3a3f48; padding:6px 14px; margin-right:2px;
-  border-top-left-radius:4px; border-top-right-radius:4px; }
-QTabBar::tab:selected { background:#2c3038; border-bottom-color:#2c3038; color:#ffffff; }
-QGroupBox { border:1px solid #3a3f48; border-radius:4px; margin-top:12px; padding:8px; }
-QGroupBox::title { subcontrol-origin:margin; left:8px; padding:0 4px; font-weight:600; }
-"""
 
 
 def app_dir() -> Path:
@@ -207,10 +176,24 @@ class Controller(QObject):
         for o in self.overlays:
             o.moved.connect(self._save)
         self._found_release = None
-        self.window = self._build_window()
-        if check_updates:
-            self._check_update_background()
+        self.overlays_hidden = False  # Taste F10
         self.state = None
+        self.window = self._build_window()
+        # Tasten im Spiel (nur Windows): F10 Overlays ein/aus, Strg+F10 verschieben
+        self.hotkeys = system.Hotkeys()
+        self.hotkeys.pressed.connect(self._on_hotkey)
+        self.hotkeys.start()
+        if system.IS_WIN:
+            self.hotkey_label.setText(
+                "Aktiv."
+                if not self.hotkeys.failed
+                else "Schon von einem anderen Programm belegt: "
+                + ", ".join(system.HOTKEYS[k][0] for k in self.hotkeys.failed)
+            )
+        else:
+            self.hotkey_label.setText("Tasten gibt es nur unter Windows.")
+        if check_updates and self.cfg.get("update_auto", True):
+            self._check_update_background()
         # Ganzes Feld 10-mal pro Sekunde, eigene Eingaben (Input-Graph, Delta) 60-mal
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -238,197 +221,97 @@ class Controller(QObject):
             o.move(int(x), int(y))
 
     def _build_window(self) -> QWidget:
-        w = QWidget()
-        w.setObjectName("control")
-        w.setWindowTitle(f"Boxenfunk {__version__} – Prototyp")
-        w.setStyleSheet(CONTROL_STYLE)
-        outer = QVBoxLayout(w)
-        title = QLabel("Boxenfunk – Prototyp für Le Mans Ultimate")
-        title.setObjectName("title")
-        outer.addWidget(title)
-        self.status = QLabel("Starte …")
-        self.status.setObjectName("status")
-        outer.addWidget(self.status)
-        self.tabs = QTabWidget()
-        outer.addWidget(self.tabs, 1)
-        page = QWidget()
-        lay = QVBoxLayout(page)
-        self.tabs.addTab(page, "Allgemein")
-        self.tabs.addTab(self._build_anim_tab(), "Animation")
-
-        # Style: Farben und Schrift für alle Overlays (Entwürfe aus dem Design-Thread)
-        style_row = QHBoxLayout()
-        style_row.addWidget(QLabel("Style"))
-        self.style_box = QComboBox()
-        for key in STYLE_ORDER:
-            st = STYLES[key]
-            self.style_box.addItem(f"{st.name} – {st.hint}", key)
-        self.style_box.setCurrentIndex(max(0, self.style_box.findData(style_mod.current.key)))
-        self.style_box.currentIndexChanged.connect(self._set_style)
-        style_row.addWidget(self.style_box, 1)
-        lay.addLayout(style_row)
-
-        # Voreinstellung je Situation: automatisch passend oder fest zum Bearbeiten
-        pre_row = QHBoxLayout()
-        pre_row.addWidget(QLabel("Voreinstellung"))
-        self.preset_box = QComboBox()
-        self.preset_box.addItem("Automatisch (passend zur Situation)", "auto")
-        for key, label in PRESETS:
-            self.preset_box.addItem(f"{label} bearbeiten", key)
-        self.preset_box.currentIndexChanged.connect(self._set_preset_mode)
-        pre_row.addWidget(self.preset_box, 1)
-        lay.addLayout(pre_row)
-        self.preset_label = QLabel(f"Aktiv: {dict(PRESETS)[self.preset]}")
-        self.preset_label.setObjectName("hint")
-        lay.addWidget(self.preset_label)
-
-        lay.addWidget(QLabel("Widgets (gelten für die aktive Voreinstellung)"))
-        self.checks: dict[str, QCheckBox] = {}
-        for o in self.overlays:
-            cb = QCheckBox(o.title.replace("&", "&&"))
-            cb.setChecked(self.enabled[o.key])
-            cb.toggled.connect(lambda on, k=o.key: self._toggle(k, on))
-            self.checks[o.key] = cb
-            lay.addWidget(cb)
-
-        # Einstellungen VE & Sprit
-        ve_row = QHBoxLayout()
-        self.refuel_cb = QCheckBox("VE & Sprit: Nachtanken bis zum Ende zeigen")
-        self.refuel_cb.setChecked(self._overlay("energie").show_refuel)
-        self.refuel_cb.toggled.connect(lambda _on: self._set_refuel())
-        ve_row.addWidget(self.refuel_cb, 1)
-        ve_row.addWidget(QLabel("Sicherheit +"))
-        self.safety_box = QSpinBox()
-        self.safety_box.setRange(0, 5)
-        self.safety_box.setValue(self._overlay("energie").safety_laps)
-        self.safety_box.setSuffix(" Rd")
-        self.safety_box.valueChanged.connect(lambda _v: self._set_refuel())
-        ve_row.addWidget(self.safety_box)
-        lay.addLayout(ve_row)
-
-        cls_row = QHBoxLayout()
-        cls_row.addWidget(QLabel("Standings zeigen"))
-        cls_grp = QButtonGroup(w)
-        cur_cls = self.cfg.get("standings_klassen", "alle")
-        for key, label in (("alle", "Alle Klassen"), ("meine", "Nur meine Klasse")):
-            b = QPushButton(label)
-            b.setCheckable(True)
-            b.setChecked(key == cur_cls)
-            b.clicked.connect(lambda _=False, k=key: self._set_classes(k))
-            cls_grp.addButton(b)
-            cls_row.addWidget(b)
-        cls_row.addStretch(1)
-        lay.addLayout(cls_row)
-
-        # Standings: lange Namen und Spaltenbreiten
-        name_row = QHBoxLayout()
-        name_row.addWidget(QLabel("Zu lange Namen"))
-        self.name_box = QComboBox()
-        self.name_box.addItem("Vorname abkürzen (M. Mustermann)", "kuerzen")
-        self.name_box.addItem("Weich ausblenden", "ausblenden")
-        self.name_box.setCurrentIndex(self.name_box.findData(self.overlays[0].name_mode))
-        self.name_box.currentIndexChanged.connect(self._set_name_mode)
-        name_row.addWidget(self.name_box, 1)
-        reset_btn = QPushButton("Spaltenbreiten zurücksetzen")
-        reset_btn.clicked.connect(self._reset_columns)
-        name_row.addWidget(reset_btn)
-        lay.addLayout(name_row)
-
-        # Zuschauen (Teamkollege fährt): welchem Auto die Overlays folgen
-        spec_row = QHBoxLayout()
-        spec_row.addWidget(QLabel("Beim Zuschauen folgen"))
-        self.spec_box = QComboBox()
-        self.spec_box.addItem("Meinem Teamauto (automatisch)", None)
-        self.spec_box.currentIndexChanged.connect(self._set_spectate)
-        self._spec_items: list[tuple[str, str]] = []
-        spec_row.addWidget(self.spec_box, 1)
-        lay.addLayout(spec_row)
-
-        self.move_btn = QPushButton("Overlays verschieben")
-        self.move_btn.setCheckable(True)
-        self.move_btn.toggled.connect(self._toggle_move)
-        lay.addWidget(self.move_btn)
-
-        rec_row = QHBoxLayout()
-        self.rec_btn = QPushButton("● Aufnahme starten")
-        self.rec_btn.setCheckable(True)
-        self.rec_btn.toggled.connect(self._toggle_recording)
-        rec_row.addWidget(self.rec_btn, 1)
-        rec_dir_btn = QPushButton("Aufnahmen-Ordner öffnen")
-        rec_dir_btn.clicked.connect(self._open_recordings)
-        rec_row.addWidget(rec_dir_btn)
-        lay.addLayout(rec_row)
-        self.rec_label = QLabel("")
-        self.rec_label.setObjectName("hint")
-        lay.addWidget(self.rec_label)
-
-        self.update_btn = QPushButton("Nach Update suchen")
-        self.update_btn.clicked.connect(self._update_clicked)
-        lay.addWidget(self.update_btn)
-
-        logo_btn = QPushButton("Logo-Ordner öffnen")
-        logo_btn.clicked.connect(self._open_logos)
-        lay.addWidget(logo_btn)
-
-        hint = QLabel(
-            "LMU im Modus „Rahmenloses Fenster“ (Borderless) starten, sonst liegen die Overlays "
-            "hinter dem Spiel.\n„Overlays verschieben“ drücken, Widgets mit der Maus ziehen und an "
-            "der gelben Ecke unten rechts größer oder kleiner ziehen. Nochmal drücken zum Festsetzen. Im Rennen klickt man durch die Overlays hindurch.\n"
-            "Spaltenbreiten der Standings: im Verschiebe-Modus auf den Bleistift oben rechts "
-            "klicken, dann die gestrichelten Linien mit gedrückter Maustaste ziehen.\n"
-            "Dieses Fenster schließen = Boxenfunk beenden."
-        )
-        hint.setObjectName("hint")
-        hint.setWordWrap(True)
-        lay.addWidget(hint)
-        w.resize(480, 700)
+        """Startfenster (overlay/startfenster.py) bauen und mit dem Stand füllen."""
+        w = startfenster.build(self)
+        self.preset_box.blockSignals(True)
+        self.preset_box.setCurrentIndex(max(0, self.preset_box.findData(self.preset_mode)))
+        self.preset_box.blockSignals(False)
+        self._refresh_start()
         return w
 
-    # -- Reiter Animation (Positionswechsel in Standings und Relative) --
+    # -- Startfenster: Anzeige aktuell halten --
+
+    def _refresh_start(self) -> None:
+        if not hasattr(self, "sit_buttons"):
+            return
+        presets = self.cfg.get("presets", {})
+        for (key, sit), b in self.sit_buttons.items():
+            on = self.enabled[key] if sit == self.preset else presets.get(sit, {}).get("an", {})
+            b.blockSignals(True)
+            b.setChecked(bool(on if isinstance(on, bool) else on.get(key, True)))
+            b.blockSignals(False)
+        for key, th in self.thumbs.items():
+            th.dim = not self.enabled[key]
+            th.update()
+        label = dict(PRESETS)[self.preset]
+        mode = "automatisch" if self.preset_mode == "auto" else "festgehalten zum Bearbeiten"
+        self.preset_label.setText(f"Voreinstellung: {label} ({mode})")
+        n_on = sum(1 for v in self.enabled.values() if v)
+        self.widgets_ctx.setText(
+            f"LMU · Voreinstellung „{label}“ ({mode}) · {n_on} von {len(self.overlays)} an"
+        )
+        for key, (pill, count, btn) in self.preset_rows.items():
+            an = self.enabled if key == self.preset else presets.get(key, {}).get("an", {})
+            k = sum(1 for o in self.overlays if an.get(o.key, True))
+            count.setText(f"{k} von {len(self.overlays)} Widgets an")
+            pill.setVisible(key == self.preset)
+            pill.setObjectName("pill" if self.preset_mode == "auto" else "pilledit")
+            pill.setText("aktiv" if self.preset_mode == "auto" else "wird bearbeitet")
+            pill.style().unpolish(pill)
+            pill.style().polish(pill)
+            btn.setEnabled(self.preset_mode != key)
+
+    def _set_sit(self, key: str, sit: str, on: bool) -> None:
+        """Buchstabe auf einer Widget-Kachel: Widget in dieser Situation zeigen oder nicht."""
+        if sit == self.preset:
+            self.checks[key].setChecked(on)  # löst _toggle aus
+            return
+        pr = self.cfg.setdefault("presets", {}).setdefault(sit, self._current_layout())
+        pr.setdefault("an", {})[key] = on
+        save_config(self.cfg_path, self.cfg)
+        self._refresh_start()
+
+    def _edit_preset(self, key: str) -> None:
+        self.preset_box.setCurrentIndex(max(0, self.preset_box.findData(key)))
+
+    def _open_widget_settings(self, key: str) -> None:
+        d, tabs = self.widget_dialogs[key]
+        d.show()
+        d.raise_()
+        d.activateWindow()
+
+    def _set_auto_update(self, on: bool) -> None:
+        self.cfg["update_auto"] = bool(on)
+        self._save()
+
+    def _set_autostart(self, on: bool) -> None:
+        if not system.set_autostart(on):
+            self.autostart_cb.blockSignals(True)
+            self.autostart_cb.setChecked(system.autostart_enabled())
+            self.autostart_cb.blockSignals(False)
+
+    def _on_hotkey(self, name: str) -> None:
+        if name == "verschieben":
+            self.move_btn.toggle()
+        elif name == "overlays":
+            self.overlays_hidden = not self.overlays_hidden
+            self._refresh_visibility()
+
+    def _update_game_label(self, st) -> None:
+        if st is not None:
+            dot, txt = "#3ddc54", "LMU läuft"
+        else:
+            dot, txt = "#5b616b", "LMU nicht gestartet"
+        if self.overlays_hidden:
+            txt += " · Overlays aus (F10)"
+        html = f'<b><span style="color:{dot}">●</span> {txt}</b>'
+        if self.game_label.text() != html:
+            self.game_label.setText(html)
 
     def _anim_cfg(self, key: str) -> dict:
         a = dict(ANIM_DEFAULT)
         a.update(self.cfg.get("animation", {}).get(key, {}))
         return a
-
-    def _build_anim_tab(self) -> QWidget:
-        page = QWidget()
-        lay = QVBoxLayout(page)
-        intro = QLabel(
-            "Wie die Zeilen ihre Plätze tauschen, wenn jemand überholt. Die Vorschau zeigt "
-            "die Auswahl sofort."
-        )
-        intro.setObjectName("hint")
-        intro.setWordWrap(True)
-        lay.addWidget(intro)
-        self.anim_boxes: dict[str, tuple[QComboBox, QComboBox, AnimPreview]] = {}
-        for key, label in ANIM_WIDGETS.items():
-            grp = QGroupBox(label)
-            g = QVBoxLayout(grp)
-            row = QHBoxLayout()
-            row.addWidget(QLabel("Art"))
-            kind = QComboBox()
-            for k, name in ANIM_KINDS:
-                kind.addItem(name, k)
-            row.addWidget(kind, 1)
-            row.addWidget(QLabel("Tempo"))
-            tempo = QComboBox()
-            for k, name in ANIM_TEMPOS:
-                tempo.addItem(name, k)
-            row.addWidget(tempo)
-            g.addLayout(row)
-            preview = AnimPreview(key)
-            g.addWidget(preview)
-            lay.addWidget(grp)
-            a = self._anim_cfg(key)
-            kind.setCurrentIndex(max(0, kind.findData(a["art"])))
-            tempo.setCurrentIndex(max(0, tempo.findData(a["tempo"])))
-            preview.configure(a["art"], a["tempo"])
-            kind.currentIndexChanged.connect(lambda _i, k=key: self._set_anim(k))
-            tempo.currentIndexChanged.connect(lambda _i, k=key: self._set_anim(k))
-            self.anim_boxes[key] = (kind, tempo, preview)
-        lay.addStretch(1)
-        return page
 
     def _set_anim(self, key: str) -> None:
         kind, tempo, preview = self.anim_boxes[key]
@@ -447,12 +330,15 @@ class Controller(QObject):
             o.update()
         for _kind, _tempo, preview in getattr(self, "anim_boxes", {}).values():
             preview.update()
+        for th in getattr(self, "thumbs", {}).values():
+            th.update()
         self._save()
 
     def _toggle(self, key: str, on: bool) -> None:
         self.enabled[key] = on
         self._save()
         self._refresh_visibility()
+        self._refresh_start()
 
     def _current_layout(self) -> dict:
         return {
@@ -482,8 +368,7 @@ class Controller(QObject):
             cb.setChecked(self.enabled[k])
             cb.blockSignals(False)
         self.preset = key
-        if hasattr(self, "preset_label"):
-            self.preset_label.setText(f"Aktiv: {dict(PRESETS)[key]}")
+        self._refresh_start()
         if hasattr(self, "move_btn"):
             self._refresh_visibility()
 
@@ -500,6 +385,7 @@ class Controller(QObject):
             self._switch_preset(self.preset_mode)
         elif self.state is not None:
             self._switch_preset(situation_of(self.state))
+        self._refresh_start()
 
     def _set_refuel(self) -> None:
         e = self._overlay("energie")
@@ -551,7 +437,7 @@ class Controller(QObject):
         self._save()
 
     def _toggle_move(self, on: bool) -> None:
-        self.move_btn.setText("Fertig – Positionen festsetzen" if on else "Overlays verschieben")
+        self.move_btn.setText("Fertig – Positionen festsetzen" if on else "Overlay verschieben")
         for o in self.overlays:
             o.set_locked(not on)
         self._refresh_visibility()
@@ -635,11 +521,14 @@ class Controller(QObject):
 
     def _refresh_visibility(self) -> None:
         moving = self.move_btn.isChecked()
+        hidden = getattr(self, "overlays_hidden", False) and not moving
         for o in self.overlays:
             cur = getattr(self, "state", None)
             spectating = cur is not None and cur.spectating
-            show = self.enabled[o.key] and (
-                moving or (self.has_data and not (spectating and o.needs_driver))
+            show = (
+                self.enabled[o.key]
+                and not hidden
+                and (moving or (self.has_data and not (spectating and o.needs_driver)))
             )
             if show and not o.isVisible():
                 o.show()
@@ -670,6 +559,7 @@ class Controller(QObject):
                 o.set_data(st, self.tracker if st is not None else None)
         self._refresh_visibility()
         self.status.setText(getattr(self.source, "status", ""))
+        self._update_game_label(st)
         if self.recording.running:
             self.rec_label.setText(self.recording.status())
         if self._found_release is not None and not self.update_btn.text().startswith(
@@ -723,6 +613,7 @@ class Controller(QObject):
             self.recording.stop()
         self.timer.stop()
         self.fast_timer.stop()
+        self.hotkeys.stop()
         self._save()
         for o in self.overlays:
             o.close()
