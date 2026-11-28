@@ -36,13 +36,14 @@ Ein-/Ausblenden und nur für LMU.
    und Größen. „Automatisch“ nimmt die passende. Zum Einrichten auf der Seite „Voreinstellungen“ bei
    einer Situation **„Bearbeiten“** drücken (oder oben auf der Seite Widgets auswählen), dann
    verschieben und an/aus schalten; danach **„Wieder automatisch wählen“**.
-7. **Bearbeiten (ab 0.8.1):** Jedes Widget hat links Reiter (z. B. Allgemein, Kopfzeile,
-   Farben, Hintergrund) und rechts eine Vorschau mit einem Beispielrennen; jede Änderung ist sofort
-   in der Vorschau und im Spiel zu sehen und wird gespeichert. Bei Bausteinlisten (z. B. Spalten der
-   Standings) Haken setzen = anzeigen, mit der Maus ziehen = Reihenfolge. Farben: Klick auf das
-   Farbfeld, „↺“ stellt die Farbe des Styles wieder her. „Alles zurücksetzen“ stellt das ganze
-   Widget zurück. Standings und Relative haben zusätzlich den Reiter „Animation“ (wie die Zeilen beim
-   Überholen die Plätze tauschen und wie schnell).
+7. **Bearbeiten (ab 0.8.3):** Oben links wählst du, für welches Spiel (LMU oder iRacing) du
+   einstellst, darunter die Spielsituation (Training, Quali, Rennen, Wiederholung, Garage,
+   Zuschauen). Jede Kombination hat eigene Einstellungen; „In dieser Situation zeigen“ blendet das
+   Widget dort ganz aus. „Für alle Situationen“ übernimmt die Einstellungen in alle Situationen
+   des Spiels, „↺“ stellt sie zurück. In der Mitte die Reiter (Allgemein, Kopfzeile, …), darunter
+   die Einstellungen und unten eine Vorschau mit Beispieldaten. Bausteine: mit der Maus in die
+   Reihe „Im Widget“ ziehen oder zurück in die Ablage, Doppelklick schaltet ein/aus. Durchgestrichen
+   = gibt es im gewählten Spiel nicht.
    **Spaltenbreiten der Standings:** „Overlay verschieben“ drücken, dann oben rechts am
    Standings-Widget auf den Bleistift klicken. Jede Spalte bekommt eine gestrichelte Linie am
    rechten Rand; die Linie mit gedrückter Maustaste ziehen. Schmaler als der Inhalt geht nicht (die

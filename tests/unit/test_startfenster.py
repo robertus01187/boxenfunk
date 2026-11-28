@@ -47,7 +47,7 @@ def test_switch_on_card_and_situation_letters(qtbot, tmp_path: Path):
     other = next(k for k, _ in PRESETS if k != cur)
     c.sit_buttons[("reifen", other)].click()  # war an -> aus
     saved = json.loads((tmp_path / "cfg.json").read_text(encoding="utf-8"))
-    assert saved["presets"][other]["an"]["reifen"] is False
+    assert saved["spiele"]["lmu"]["presets"][other]["an"]["reifen"] is False
     assert c.enabled["reifen"] is True  # aktive Voreinstellung unverändert
     c._edit_preset(other)
     assert c.preset == other and c.preset_mode == other

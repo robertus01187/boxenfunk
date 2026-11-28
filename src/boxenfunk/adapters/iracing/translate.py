@@ -256,6 +256,8 @@ class IRacingTranslator:
             player=player,
             player_id=player_id,
             spectating=spectating,
+            replay=bool(i.get("IsReplayPlaying")),
+            garage=bool(i.get("IsInGarage")),
         )
 
     # -- einzelne Teile --

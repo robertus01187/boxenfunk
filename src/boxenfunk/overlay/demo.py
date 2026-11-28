@@ -45,8 +45,14 @@ PEN_CAR = 12  # hat eine offene Strafe
 
 
 class DemoRace:
-    def __init__(self, warmup_laps: float = 4.2, kind: SessionKind = SessionKind.RENNEN) -> None:
+    def __init__(
+        self,
+        warmup_laps: float = 4.2,
+        kind: SessionKind = SessionKind.RENNEN,
+        game: str = "lmu",
+    ) -> None:
         self.kind = kind
+        self.lmu = game != "iracing"  # iRacing: keine VE, kein „Box angefordert“, keine Reifendaten
         self.rng = random.Random(397)
         self.tracker = SessionTracker()
         self.t = 0.0
@@ -115,7 +121,10 @@ class DemoRace:
 
     def _build(self) -> RaceState:
         t = self.t
-        order = sorted(self.cars, key=lambda c: -c["prog"])
+        if self.kind == SessionKind.RENNEN:
+            order = sorted(self.cars, key=lambda c: -c["prog"])
+        else:  # Training/Quali: nach Bestzeit
+            order = sorted(self.cars, key=lambda c: (c["best"] is None, c["best"] or 0))
         cars: list[CarState] = []
         per_class: dict[str, int] = {}
         me_frac = 0.0
@@ -131,7 +140,7 @@ class DemoRace:
                     pit_state = PitState.AUSFAHRT
                 else:
                     pit_state = PitState.STEHT
-            elif c["i"] == REQ_CAR:
+            elif c["i"] == REQ_CAR and self.lmu:
                 pit_state = PitState.ANGEFORDERT
             player = c["i"] == PLAYER
             if player:
@@ -158,7 +167,9 @@ class DemoRace:
                     pit_stops=c["stops"],
                     penalties=1 if c["i"] == PEN_CAR else 0,
                     start_position=c["i"] + 1,
-                    energy=max(0.0, (self.energy if player else 0.9 - c["i"] * 0.045)),
+                    energy=max(0.0, (self.energy if player else 0.9 - c["i"] * 0.045))
+                    if self.lmu
+                    else None,
                     fuel=self.fuel if player else None,
                     fuel_capacity=90.0 if player else None,
                     tyre_compound="Medium" if c["i"] % 4 else "Soft",
@@ -176,7 +187,7 @@ class DemoRace:
                     car.speed = 3.0
                     break
         return RaceState(
-            sim="LMU",
+            sim="LMU" if self.lmu else "iRacing",
             wall_time=t,
             session_kind=self.kind,
             session_no=1,
@@ -219,10 +230,10 @@ class DemoRace:
             rpm=7000,
             rpm_max=9000,
             abs_active=0.55 < brake < 0.95,
-            tc_active=0.05 < throttle < 0.6,
+            tc_active=self.lmu and 0.05 < throttle < 0.6,
             delta_best=0.18 * math.sin(t / 7) - 0.05,
             lap_time_current=t - me["lap_start"],
-            energy=self.energy,
+            energy=self.energy if self.lmu else None,
             fuel=self.fuel,
             fuel_capacity=90.0,
             tyre_wear=list(self.wear),

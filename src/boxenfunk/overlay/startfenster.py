@@ -347,16 +347,18 @@ def build(ctl: Controller) -> QWidget:
     sl.addWidget(_lab("SPIEL", "lab"))
     seg = QHBoxLayout()
     seg.setSpacing(0)
-    lmu = QPushButton("LMU")
-    lmu.setObjectName("seg")
-    lmu.setCheckable(True)
-    lmu.setChecked(True)
-    ir = QPushButton("iRacing")
-    ir.setObjectName("seg")
-    ir.setEnabled(False)
-    ir.setToolTip("Overlays für iRacing kommen später. Der iRacing-Recorder läuft schon.")
-    seg.addWidget(lmu)
-    seg.addWidget(ir)
+    ctl.game_buttons = {}
+    for key, label in (("lmu", "LMU"), ("iracing", "iRacing")):
+        b = QPushButton(label)
+        b.setObjectName("seg")
+        b.setCheckable(True)
+        b.setToolTip(
+            f"Voreinstellungen für {label} anzeigen und bearbeiten. Läuft ein Spiel, nimmt "
+            "Boxenfunk automatisch dessen Voreinstellungen."
+        )
+        b.clicked.connect(lambda _on=False, g=key: ctl._choose_game(g))
+        ctl.game_buttons[key] = b
+        seg.addWidget(b)
     seg.addStretch(1)
     sl.addLayout(seg)
     sl.addWidget(_lab("BEREICHE", "lab"))
@@ -575,8 +577,8 @@ def _presets_page(ctl: Controller) -> QWidget:
     lay.addWidget(
         _hint(
             "„Bearbeiten“ hält eine Voreinstellung fest, damit du sie in Ruhe einrichten kannst "
-            "(Widgets an/aus, verschieben, Größe). Eigene Voreinstellungen pro Spiel (LMU/iRacing) "
-            "kommen mit den iRacing-Overlays."
+            "(Widgets an/aus, verschieben, Größe). LMU und iRacing haben eigene Voreinstellungen "
+            "(oben links umschalten); läuft ein Spiel, nimmt Boxenfunk automatisch dessen."
         )
     )
     lay.addStretch(1)

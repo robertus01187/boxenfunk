@@ -2,6 +2,25 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [0.8.3] – 2026-11-29
+### Hinzugefügt
+- iRacing: Die Overlays laufen jetzt auch mit iRacing (Spiel wird automatisch erkannt, auch
+  Aufnahmen aus dem iRacing-Recorder lassen sich abspielen). Was iRacing nicht liefert (VE,
+  „Box angefordert“, Reifentemperaturen während der Fahrt, TC), bleibt dort weg.
+- Einstellfenster genau nach den gemeinsamen Entwürfen: oben „Voreinstellung für LMU | iRacing“
+  und die Spielsituation (Training, Quali, Rennen, Wiederholung, Garage, Zuschauen) mit
+  „In dieser Situation zeigen“, darunter die Reiter als Knopfleiste, die Einstellungen in einem
+  Kasten in Spalten (Knopfleisten wie XS S M L, Kästchen, Regler) und unten die große Vorschau
+  (Standings und Relative mit Quali | Rennen | Animation). Was es im gewählten Spiel nicht gibt,
+  ist durchgestrichen. Größe (XS–L) und Breite jetzt auch im Fenster einstellbar.
+- Einstellungen je Spiel und Situation: Jede Kombination hat eigene Einstellungen, eigene
+  Anordnung und eigenes an/aus. „Für alle Situationen“ übernimmt die Einstellungen eines Widgets in
+  alle Situationen des Spiels. Bisherige Einstellungen gelten als Start für alle Situationen,
+  iRacing startet als Kopie von LMU, in der Garage ist am Anfang alles aus (wie im Entwurf).
+- Neue Situationen Wiederholung und Garage (LMU: wie TinyPedal „nicht aktiv“ = nicht in Echtzeit
+  und Zündung aus; iRacing: IsReplayPlaying / IsInGarage). Buchstaben W und G auf den Kacheln.
+- Seitenleiste: LMU | iRacing umschaltbar.
+
 ## [0.8.2] – 2026-11-28
 ### Geändert
 - Bausteine im Einstellfenster jetzt wie im Entwurf geplant per Ziehen und Ablegen: oben die

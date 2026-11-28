@@ -255,6 +255,8 @@ class Controller(QObject):
             b.blockSignals(True)
             b.setChecked(bool(on if isinstance(on, bool) else on.get(key, True)))
             b.blockSignals(False)
+        for g, b in getattr(self, "game_buttons", {}).items():
+            b.setChecked(g == self.game)
         for key, th in self.thumbs.items():
             th.dim = not self.enabled[key]
             th.update()
@@ -275,6 +277,11 @@ class Controller(QObject):
             pill.style().unpolish(pill)
             pill.style().polish(pill)
             btn.setEnabled(self.preset_mode != key)
+
+    def _choose_game(self, game: str) -> None:
+        """Spiel in der Seitenleiste: dessen Voreinstellungen zeigen und bearbeiten."""
+        self._switch_preset(self.preset, game)
+        self._refresh_start()
 
     def _set_sit(self, key: str, sit: str, on: bool) -> None:
         """Buchstabe auf einer Widget-Kachel: Widget in dieser Situation zeigen oder nicht."""
@@ -470,17 +477,18 @@ class Controller(QObject):
             pr.setdefault("strecken", {})[key] = [width, sh]
         save_config(self.cfg_path, self.cfg)
 
-    def demo(self, quali: bool = False):
+    def demo(self, quali: bool = False, game: str = "lmu"):
         """Beispielrennen (oder Quali) für die Vorschau (overlay/demo.py), einmal angelegt."""
         from boxenfunk.model.race_state import SessionKind
         from boxenfunk.overlay.demo import DemoRace
 
         if self._demo is None:
             self._demo = {}
-        if quali not in self._demo:
+        key = (quali, game)
+        if key not in self._demo:
             kind = SessionKind.QUALI if quali else SessionKind.RENNEN
-            self._demo[quali] = DemoRace(kind=kind)
-        return self._demo[quali]
+            self._demo[key] = DemoRace(kind=kind, game=game)
+        return self._demo[key]
 
     def _anim_cfg(self, key: str) -> dict:
         a = dict(ANIM_DEFAULT)
@@ -597,7 +605,7 @@ class Controller(QObject):
         if d is not None:
             d[0].preview.col_widths = self.overlays[0].col_widths
             d[0].preview.relayout()
-            d[0].pane.refresh()
+            d[0].step(advance=False)
         self._save()
 
     def _toggle_move(self, on: bool) -> None:

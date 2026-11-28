@@ -881,6 +881,7 @@ class SettingsDialog(QDialog):
             wl = QVBoxLayout(wrap)
             wl.setContentsMargins(0, 0, 0, 0)
             self.anim_prev = AnimPreview(o.key)
+            self.anim_prev.setMaximumWidth(560)
             wl.addWidget(self.anim_prev)
             wl.addWidget(
                 _hint("So tauschen die Zeilen beim Überholen die Plätze (Reiter „Animation“).")
@@ -1141,7 +1142,7 @@ class SettingsDialog(QDialog):
         return ""
 
     def step(self, advance: bool = True) -> None:
-        demo = self.ctl.demo(quali=self.mode == "quali")
+        demo = self.ctl.demo(quali=self.mode == "quali", game=self.game)
         if advance:
             demo.tick(0.1)
         self.pane.message = self._message()
