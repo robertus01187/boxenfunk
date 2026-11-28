@@ -34,7 +34,6 @@ from boxenfunk.overlay.base import (
     BRAKE,
     CENTER,
     DIM,
-    FC_BG,
     GAIN,
     GAP_BG,
     HDR_BG,
@@ -2457,8 +2456,9 @@ class EnergyOverlay(Overlay):
 
 # --- Sprit-Rechner ------------------------------------------------------------
 
-FC_AMBER = QColor("#f5b335")
+# Farbe je Zeile: Rollen aus dem Style (overlay/style.py), damit sie mit umschalten
 FC_ROWS = {"Ø": RED, "QUALI": OB, "LAST": GAIN, "-1 LAP": ME_BAR}
+FC_LINE = QColor(255, 255, 255, 40)  # Trennlinie wie im Widget VE & Sprit
 
 
 class FuelCalcOverlay(Overlay):
@@ -2510,8 +2510,9 @@ class FuelCalcOverlay(Overlay):
             "farbe_hervorhebung",
             "Hervorhebung (Nachtanken)",
             "color",
-            "#f5b335",
+            None,
             "Farben & Hintergrund",
+            hint="Leer = Farbe des Styles (wie Sprit im Widget VE & Sprit).",
         ),
         Opt(
             "farbe_warnung",
@@ -2564,10 +2565,11 @@ class FuelCalcOverlay(Overlay):
         s = self.scale
         w, h = self.width(), self.height()
         fx = w / (self.W * s)  # gestreckte Breite: Spalten wandern mit
+        # Rahmen wie die anderen Kasten-Widgets (VE & Sprit, Delta): Hintergrund des Styles
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(self.bg(FC_BG))
-        p.drawRoundedRect(QRectF(0, 0, w, h), 5 * s, 5 * s)
-        amber = self.col("farbe_hervorhebung", FC_AMBER)
+        p.setBrush(self.bg(PANEL_BG))
+        p.drawRoundedRect(QRectF(0, 0, w, h), 6 * s, 6 * s)
+        amber = self.col("farbe_hervorhebung", ORANGE)
         warn = self.col("farbe_warnung", RED)
         head_on, cols_on, _ = self._heights()
         hh = head_on * s
@@ -2579,28 +2581,32 @@ class FuelCalcOverlay(Overlay):
         s = self.scale
         # Kopfzeile: Zapfsäule, Liter, Tankbalken, Runden
         self._pump(p, 16 * s, hh / 2, 8 * s)
+        # Zahl und Einheit wie im Widget VE & Sprit (Zahl fett, Einheit klein und gedimmt)
         p.setFont(ov_font(19 * s, 700))
         lvl = f"{v.level:.1f}"
         text(p, 32 * s, 0, 80 * s, hh, lvl, WHITE)
         lw = p.fontMetrics().horizontalAdvance(lvl)
-        p.setFont(ov_font(12 * s, 700))
-        text(p, 34 * s + lw, 2 * s, 20 * s, hh, "L", WHITE)
+        p.setFont(ov_font(11 * s))
+        text(p, 34 * s + lw, 3 * s, 20 * s, hh, "L", DIM)
         bx, bw = 124 * s * fx, 110 * s * fx
-        by = hh / 2 - 2.5 * s
-        p.fillRect(QRectF(bx, by, bw, 5 * s), QColor(255, 255, 255, 40))
+        by = hh / 2 - 3 * s
+        p.fillRect(QRectF(bx, by, bw, 6 * s), QColor(255, 255, 255, 30))
         if v.capacity:
             frac = max(0.0, min(1.0, v.level / v.capacity))
-            p.fillRect(QRectF(bx, by, bw * frac, 5 * s), RED)
+            p.fillRect(QRectF(bx, by, bw * frac, 6 * s), ORANGE)
             # Strich: so viel Sprit bräuchte man ab jetzt bis ins Ziel
             if v.need_finish is not None and 0 < v.need_finish <= v.capacity:
                 mx = bx + bw * v.need_finish / v.capacity
                 p.fillRect(QRectF(mx - 1 * s, by - 3 * s, 2 * s, 11 * s), WHITE)
-        p.setFont(ov_font(11 * s, 700))
-        text(p, 246 * s * fx, 0, 40 * s, hh, "LAPS", DIM)
+        # Runden rechtsbündig, „LAPS“ direkt davor (Abstand passt bei jeder Schrift)
         p.setFont(ov_font(15 * s, 700))
         total = f"{v.laps_total:.2f}" if v.laps_total is not None else "–"
-        text(p, 0, 0, w - 10 * s, hh, f"{v.laps_done} / ≈ {total}", WHITE, RIGHT)
-        p.fillRect(QRectF(0, hh, w, 1 * s), QColor(255, 255, 255, 30))
+        laps = f"{v.laps_done} / ≈ {total}"
+        text(p, 0, 0, w - 12 * s, hh, laps, WHITE, RIGHT)
+        lw = p.fontMetrics().horizontalAdvance(laps)
+        p.setFont(ov_font(11 * s))
+        text(p, 0, 0, w - 18 * s - lw, hh, "LAPS", DIM, RIGHT)
+        p.fillRect(QRectF(10 * s, hh - 1 * s, w - 20 * s, 1 * s), FC_LINE)
 
     def _paint_body(self, p: QPainter, v, w, h, hh, fx, cols_on, amber, warn) -> None:
         s = self.scale
@@ -2611,7 +2617,7 @@ class FuelCalcOverlay(Overlay):
         if cols_on:
             if y + self.COLS * s > h:
                 return
-            p.setFont(ov_font(9.5 * s, 700))
+            p.setFont(ov_font(9.5 * s))
             for cx, name in cols:
                 text(p, cx * s * fx - cw / 2, y, cw, self.COLS * s, name, DIM, CENTER)
             y += self.COLS * s
@@ -2623,10 +2629,11 @@ class FuelCalcOverlay(Overlay):
         for i, r in enumerate(rows):
             if y + rh > h:
                 return
-            p.fillRect(QRectF(0, y, w, rh), QColor(255, 255, 255, 16 if i % 2 == 0 else 6))
-            p.fillRect(QRectF(5 * s, y + 5 * s, 3 * s, rh - 10 * s), FC_ROWS.get(r.label, WHITE))
-            p.setFont(ov_font(13 * s, 700))
-            text(p, 16 * s, y, 80 * s, rh, r.label, WHITE)
+            # Zeilen wie in Standings/Relative: abwechselnd ROW_A/ROW_B des Styles
+            p.fillRect(
+                QRectF(4 * s, y, w - 8 * s, rh - 1 * s), self.bg(ROW_A if i % 2 == 0 else ROW_B)
+            )
+            self._row_label(p, r.label, y, rh)
             p.setFont(ov_font(15 * s, 700))
             vals = [
                 (f"{r.per_lap:.2f}" if r.per_lap and r.show_per_lap else "–", WHITE),
@@ -2649,17 +2656,33 @@ class FuelCalcOverlay(Overlay):
         if not self.opt("box") or y + fh > h:
             return
         y += 3 * s
-        p.fillRect(QRectF(0, y, w, 1 * s), QColor(255, 255, 255, 30))
+        p.fillRect(QRectF(10 * s, y, w - 20 * s, 1 * s), FC_LINE)
         cy = y + fh / 2
-        p.fillRect(QRectF(10 * s, cy - 4 * s, 8 * s, 8 * s), RED)
-        p.setFont(ov_font(13 * s, 700))
-        text(p, 26 * s, y, 40 * s, fh, "BOX", DIM)
+        p.fillRect(QRectF(12 * s, cy - 4 * s, 8 * s, 8 * s), amber if v.fits else warn)
+        p.setFont(ov_font(12 * s))
+        text(p, 28 * s, y, 40 * s, fh, "BOX", DIM)
         p.setFont(ov_font(15 * s, 700))
         box = f"+{v.box:.1f} L" if v.box is not None else "–"
         text(p, 62 * s, y, 120 * s, fh, box, amber if v.fits else warn)
         # Rechts: Haken = passt in einen Stopp, sonst Ausrufezeichen (Tank zu klein)
         ok = v.box is not None and v.fits
         self._box_icon(p, w - 40 * s, cy, ok, v.box is None)
+
+    def _row_label(self, p: QPainter, label: str, y: float, rh: float) -> None:
+        """Zeilen-Kennzeichen passend zum Style, genau wie die Klassen-Köpfe der Standings:
+        design_1 kleines Quadrat, design_2 Name in Farbe, design_3 senkrechter Streifen."""
+        s = self.scale
+        col = FC_ROWS.get(label, WHITE)
+        mode = style.current.class_label
+        p.setFont(ov_font(12 * s, 700))
+        if mode == "square":
+            p.fillRect(QRectF(10 * s, y + rh / 2 - 3.5 * s, 7 * s, 7 * s), col)
+            text(p, 22 * s, y, 80 * s, rh, label, WHITE)
+        elif mode == "text":
+            text(p, 12 * s, y, 80 * s, rh, label, col)
+        else:
+            p.fillRect(QRectF(7 * s, y + 5 * s, 3 * s, rh - 11 * s), col)
+            text(p, 16 * s, y, 80 * s, rh, label, WHITE)
 
     @staticmethod
     def _pump(p: QPainter, cx: float, cy: float, r: float) -> None:
