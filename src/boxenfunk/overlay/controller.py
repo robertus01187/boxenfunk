@@ -311,9 +311,9 @@ class Controller(QObject):
 
     def _update_game_label(self, st) -> None:
         if st is not None:
-            dot, txt = "#3ddc54", "LMU läuft"
+            dot, txt = "#3ddc54", f"{st.sim} läuft"
         else:
-            dot, txt = "#5b616b", "LMU nicht gestartet"
+            dot, txt = "#5b616b", "LMU / iRacing nicht gestartet"
         if self.overlays_hidden:
             txt += " · Overlays aus (F10)"
         html = f'<b><span style="color:{dot}">●</span> {txt}</b>'
@@ -759,7 +759,8 @@ class Controller(QObject):
 
     def _toggle_recording(self, on: bool) -> None:
         if on:
-            ok, msg = self.recording.start()
+            # Das Spiel aufnehmen, das gerade läuft (sonst das zuletzt gelaufene bzw. LMU)
+            ok, msg = self.recording.start(getattr(self.source, "sim", None))
             if not ok:
                 self.rec_btn.blockSignals(True)
                 self.rec_btn.setChecked(False)
@@ -791,29 +792,44 @@ def make_source(replay: str | None, speed: float, skip_to_race: bool):
         from boxenfunk.adapters.sources import ReplaySource
 
         return ReplaySource(Path(replay), speed=speed, skip_to_race=skip_to_race)
-    from boxenfunk.adapters.sources import LmuLiveSource
+    from boxenfunk.adapters.sources import AutoLiveSource
 
-    return LmuLiveSource()
+    # LMU und iRacing: es gilt das Spiel, das gerade läuft
+    return AutoLiveSource()
 
 
 class Aufnahme:
-    """Der LMU-Recorder als Knopf im Prototyp: läuft in einem eigenen Hintergrund-Faden.
+    """Der Recorder als Knopf im Prototyp: läuft in einem eigenen Hintergrund-Faden.
 
-    Schreibt in denselben Ordner wie der eigenständige Recorder (``Boxenfunk-Aufnahmen`` neben
-    der exe), im selben Format. Liest den Spielspeicher getrennt von den Overlays.
+    Nimmt das Spiel auf, das gerade läuft (LMU oder iRacing). Schreibt in denselben Ordner wie
+    der eigenständige Recorder (``Boxenfunk-Aufnahmen`` bzw. ``Boxenfunk-Aufnahmen-iRacing``
+    neben der exe), im selben Format. Liest den Spielspeicher getrennt von den Overlays.
     """
 
     def __init__(self, factory=None, folder: Path | None = None) -> None:
-        from boxenfunk.recorder.recorder import default_folder
-
-        self.folder = folder or default_folder()
+        self._fixed_folder = folder
+        self.folder = folder or self._default_folder("LMU")
         self._factory = factory or self._default_factory
+        self.sim = "LMU"
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._rec = None
         self.last_log = ""
 
+    @staticmethod
+    def _default_folder(sim: str) -> Path:
+        if sim == "iRacing":
+            from boxenfunk.recorder.iracing_recorder import default_folder
+        else:
+            from boxenfunk.recorder.recorder import default_folder
+        return default_folder()
+
     def _default_factory(self, folder: Path, log):
+        if self.sim == "iRacing":
+            from boxenfunk.adapters.iracing.sdk import IRacingSource
+            from boxenfunk.recorder.iracing_recorder import IRacingRecorder
+
+            return IRacingRecorder(IRacingSource(), folder, log=log)
         from boxenfunk.adapters.lmu.shm import LmuSharedMemory
         from boxenfunk.recorder.recorder import Recorder
 
@@ -826,9 +842,11 @@ class Aufnahme:
     def _log(self, msg: str) -> None:
         self.last_log = msg
 
-    def start(self) -> tuple[bool, str]:
+    def start(self, sim: str | None = None) -> tuple[bool, str]:
         if self.running:
             return True, "Aufnahme läuft schon"
+        self.sim = sim or self.sim
+        self.folder = self._fixed_folder or self._default_folder(self.sim)
         try:
             self._rec = self._factory(self.folder, self._log)
         except Exception as e:
@@ -838,7 +856,7 @@ class Aufnahme:
             target=self._rec.run, kwargs={"stop": self._stop}, daemon=True
         )
         self._thread.start()
-        return True, f"Aufnahme läuft · Ordner: {self.folder}"
+        return True, f"Aufnahme {self.sim} läuft · Ordner: {self.folder}"
 
     def stop(self) -> str:
         if self._thread is None:

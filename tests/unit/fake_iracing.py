@@ -218,6 +218,7 @@ class FakeIRacing:
                 "TrackName": "spa up",
                 "TrackDisplayName": "Circuit de Spa-Francorchamps",
                 "TrackConfigName": "Grand Prix Pits",
+                "TrackLength": "7.0040 km",
                 "BuildVersion": "2026.11.10.01",
             },
             "SessionInfo": {

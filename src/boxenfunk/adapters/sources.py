@@ -1,6 +1,8 @@
-"""Datenquellen, die ``RaceState`` liefern: live aus LMU oder aus einer Aufnahme.
+"""Datenquellen, die ``RaceState`` liefern: live aus LMU oder iRacing oder aus einer Aufnahme.
 
-Beide haben dieselbe Schnittstelle ``poll() -> RaceState | None`` und einen Text ``status``.
+Alle haben dieselbe Schnittstelle ``poll() -> RaceState | None`` und einen Text ``status``.
+``AutoLiveSource`` fragt beide Spiele ab und nimmt das, das gerade läuft (wie TinyPedal je Spiel
+einen eigenen Leser hat, dahinter aber dieselben Widgets).
 """
 
 from __future__ import annotations
@@ -96,6 +98,144 @@ class LmuLiveSource:
         return st
 
 
+class IRacingLiveSource:
+    """Liest die Live-Daten von iRacing (iRacing SDK über ``pyirsdk``, nur lesend)."""
+
+    def __init__(self, src=None) -> None:
+        from boxenfunk.adapters.iracing.sdk import IRacingSource
+        from boxenfunk.adapters.iracing.translate import IRacingTranslator
+
+        self._src = src if src is not None else IRacingSource()
+        self._tr = IRacingTranslator()
+        self._last_tick: int | None = None
+        self._last_change = 0.0
+        self._seen_running = False
+        self.connected = False
+        self.status = "Warte auf iRacing …"
+
+    def poll_inputs(self, pl: PlayerState) -> bool:
+        """Schneller Weg fürs eigene Auto (Pedale, Lenkung, Gang): iRacing liefert 60-mal pro
+        Sekunde."""
+        from boxenfunk.adapters.iracing.translate import read_inputs
+
+        ir = self._src.ir
+        try:
+            if not self.connected or not ir.is_connected or not ir["IsOnTrack"]:
+                return False
+            ir.freeze_var_buffer_latest()
+            t = float(ir["SessionTime"])
+            if pl.input_time is not None and t == pl.input_time:
+                return False
+            pl.input_time = t
+            read_inputs(ir, pl)
+            return True
+        except Exception:
+            return False
+
+    def poll(self) -> RaceState | None:
+        from boxenfunk.recorder.iracing_snapshot import snapshot
+
+        if not self._src.update():
+            self.connected = False
+            self._seen_running = False
+            self._last_tick = None
+            self.status = "Warte auf iRacing …"
+            return None
+        self.connected = True
+        tick = self._src.get("SessionTime")
+        now = time.time()
+        if self._last_tick is None:
+            self._last_tick = tick
+        elif tick != self._last_tick:
+            self._last_tick = tick
+            self._last_change = now
+            self._seen_running = True
+        if not self._seen_running or now - self._last_change > STALE_AFTER:
+            self.status = (
+                "iRacing verbunden, Spiel pausiert oder im Menü"
+                if self._seen_running
+                else "Warte auf iRacing …"
+            )
+            return None
+        snap = snapshot(self._src)
+        if not snap["c"]:
+            self.status = "Warte auf iRacing … (keine Session)"
+            return None
+        snap["t"] = now
+        st = self._tr.translate(snap, self._src.session_info())
+        if st.player is not None:
+            from boxenfunk.adapters.iracing.translate import read_inputs
+
+            # Lenkung lässt der Recorder weg, live wollen wir sie fürs Input-Widget
+            read_inputs(_IrGetter(self._src), st.player)
+        self.status = f"iRacing verbunden · {st.track}"
+        return st
+
+    def close(self) -> None:
+        self._src.close()
+
+
+class _IrGetter:
+    def __init__(self, src) -> None:
+        self._src = src
+
+    def __getitem__(self, name: str):
+        return self._src.get(name)
+
+
+class AutoLiveSource:
+    """Fragt LMU und iRacing ab und liefert die Daten des Spiels, das gerade läuft.
+
+    ``sim`` sagt, welches Spiel zuletzt Daten geliefert hat ("LMU", "iRacing" oder None);
+    der ``RaceState`` selbst trägt es ebenfalls (``RaceState.sim``).
+    """
+
+    def __init__(self, lmu=None, iracing=None) -> None:
+        self._lmu = lmu
+        self._ir = iracing
+        if self._lmu is None:
+            try:
+                self._lmu = LmuLiveSource()
+            except Exception:  # z. B. nicht unter Windows
+                self._lmu = None
+        if self._ir is None:
+            try:
+                self._ir = IRacingLiveSource()
+            except Exception:
+                self._ir = None
+        self.sim: str | None = None
+        self.status = "Warte auf LMU oder iRacing …"
+
+    def _sources(self):
+        # Das Spiel, das zuletzt lief, zuerst fragen
+        both = [("LMU", self._lmu), ("iRacing", self._ir)]
+        if self.sim == "iRacing":
+            both.reverse()
+        return [(n, s) for n, s in both if s is not None]
+
+    def poll_inputs(self, pl: PlayerState) -> bool:
+        for name, src in self._sources():
+            if name == self.sim:
+                return src.poll_inputs(pl)
+        return False
+
+    def poll(self) -> RaceState | None:
+        waiting = []
+        for name, src in self._sources():
+            try:
+                st = src.poll()
+            except Exception:
+                st = None
+            if st is not None:
+                self.sim = name
+                self.status = src.status
+                return st
+            if "verbunden" in src.status:
+                waiting.append(src.status)
+        self.status = waiting[0] if waiting else "Warte auf LMU oder iRacing …"
+        return None
+
+
 class ReplaySource:
     """Spielt eine Aufnahme (Datei oder Ordner mit ``*.jsonl.gz``) in Echtzeit × ``speed`` ab."""
 
@@ -113,18 +253,28 @@ class ReplaySource:
             self._skip_to_race()
 
     def _iter(self) -> Iterator[RaceState]:
+        from boxenfunk.adapters.iracing.translate import IRacingTranslator
         from boxenfunk.recorder.delta import DeltaDecoder
         from boxenfunk.recorder.files import read_lines, recording_files
 
         dec = DeltaDecoder()
+        iracing: IRacingTranslator | None = None
         for f in recording_files(self.path):
             for line in read_lines(f):
                 if line.get("typ"):
+                    if line.get("sim") == "iRacing":
+                        iracing = iracing or IRacingTranslator()
                     continue
+                si = line.pop("si", None)
                 st = dec.apply(line)
+                if iracing is not None:
+                    iracing.set_session_info(si)
                 # Der Decoder ändert sein Dict laufend, deshalb sofort übersetzen.
                 if st is not None and st["c"]:
-                    yield to_race_state(st)
+                    if iracing is not None:
+                        yield iracing.translate(st)
+                    else:
+                        yield to_race_state(st)
 
     def _skip_to_race(self) -> None:
         from boxenfunk.model.race_state import Phase, SessionKind
