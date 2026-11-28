@@ -183,3 +183,96 @@ def test_presets_keep_separate_layouts(qtbot, tmp_path: Path):
     qtbot.addWidget(ctl2.window)
     assert ctl2.cfg["presets"]["zuschauen"]["positionen"]["delta"] == [333, 444]
     ctl2.close()
+
+
+def test_standings_name_shortening():
+    from PySide6.QtGui import QFontMetricsF
+
+    from boxenfunk.overlay.base import ov_font
+    from boxenfunk.overlay.widgets import fit_name, short_name
+
+    assert short_name("Max Mustermann") == "M. Mustermann"
+    assert short_name("Jean Paul Belmondo") == "J. Belmondo"
+    assert short_name("Mustermann") == "Mustermann"
+    fm = QFontMetricsF(ov_font(15))
+    full = fm.horizontalAdvance("Max Mustermann")
+    assert fit_name("Max Mustermann", full + 1, fm, "kuerzen") == ("Max Mustermann", False)
+    short_w = fm.horizontalAdvance("M. Mustermann")
+    assert fit_name("Max Mustermann", short_w + 1, fm, "kuerzen") == ("M. Mustermann", False)
+    assert fit_name("Max Mustermann", 20, fm, "kuerzen") == ("M. Mustermann", True)
+    assert fit_name("Max Mustermann", short_w + 1, fm, "ausblenden") == ("Max Mustermann", True)
+
+
+def _mouse(o, kind, x, y, buttons):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    t = {
+        "press": QEvent.Type.MouseButtonPress,
+        "move": QEvent.Type.MouseMove,
+        "release": QEvent.Type.MouseButtonRelease,
+    }[kind]
+    local = QPointF(x, y)
+    glob = QPointF(o.mapToGlobal(local.toPoint()))
+    btn = Qt.MouseButton.LeftButton if kind != "move" else Qt.MouseButton.NoButton
+    held = Qt.MouseButton.LeftButton if buttons else Qt.MouseButton.NoButton
+    ev = QMouseEvent(t, local, glob, btn, held, Qt.KeyboardModifier.NoModifier)
+    {"press": o.mousePressEvent, "move": o.mouseMoveEvent, "release": o.mouseReleaseEvent}[kind](ev)
+
+
+def test_standings_columns_drag_limits_and_save(qtbot, tmp_path: Path):
+    cfg = tmp_path / "cfg.json"
+    ctl = Controller(FakeSource(), cfg, tmp_path / "logos")
+    qtbot.addWidget(ctl.window)
+    ctl.show()
+    for _ in range(5):
+        ctl.tick()
+    st = ctl.overlays[0]
+    # Bleistift nur im Verschiebe-Modus
+    ctl.move_btn.setChecked(True)
+    r = st._pencil_rect()
+    _mouse(st, "press", r.center().x(), r.center().y(), True)
+    assert st.col_edit
+    # Rechte Kante der Namen-Spalte um 60 Pixel nach rechts ziehen
+    x = dict(st._boundaries())["name"]
+    w0 = st.col_width("name")
+    width0 = st.width()
+    _mouse(st, "press", x, st.height() / 2, True)
+    _mouse(st, "move", x + 60, st.height() / 2, True)
+    _mouse(st, "release", x + 60, st.height() / 2, False)
+    assert abs(st.col_width("name") - (w0 + 60 / st.fs)) < 0.05
+    assert st.width() > width0
+    # Grenzen: nie schmaler als der Inhalt, nie breiter als das Maximum
+    st.set_col_width("gap", 0.1)
+    lo, hi = st.col_limits("gap")
+    assert st.col_width("gap") == lo and lo > 2.0
+    st.set_col_width("gap", 99)
+    assert st.col_width("gap") == hi
+    ctl.name_box.setCurrentIndex(ctl.name_box.findData("ausblenden"))
+    assert not st.grab().isNull()
+    # Festsetzen beendet den Spalten-Modus und speichert
+    ctl.move_btn.setChecked(False)
+    assert not st.col_edit
+    ctl.close()
+    ctl2 = Controller(FakeSource(), cfg, tmp_path / "logos")
+    qtbot.addWidget(ctl2.window)
+    st2 = ctl2.overlays[0]
+    assert st2.col_width("gap") == hi
+    assert abs(st2.col_width("name") - st.col_width("name")) < 0.01
+    assert st2.name_mode == "ausblenden"
+    ctl2._reset_columns()
+    assert st2.col_widths == {} and ctl2.cfg["standings_spalten"] == {}
+    ctl2.close()
+
+
+def test_standings_demo_rows_without_game(qtbot):
+    from boxenfunk.overlay.widgets import StandingsOverlay
+
+    o = StandingsOverlay()
+    qtbot.addWidget(o)
+    o.set_locked(False)  # Verschiebe-Modus ohne Spiel: Beispielzeilen zum Einstellen
+    assert o._blocks and o.height() > 100
+    o.set_col_edit(True)
+    assert not o.grab().isNull()
+    o.set_locked(True)
+    assert not o._blocks and not o.col_edit
