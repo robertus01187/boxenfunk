@@ -6,14 +6,16 @@ sie einen gestrichelten Rahmen und lassen sich mit der Maus ziehen.
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from boxenfunk.core.tracker import SessionTracker
 from boxenfunk.model.race_state import RaceState
+from boxenfunk.overlay.anim import Draw, RowAnimator
 
 FONT_DIR = Path(__file__).with_name("fonts")
 _family: str | None = None
@@ -121,6 +123,31 @@ class Overlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setWindowTitle(f"Boxenfunk – {self.title}")
         self._apply_flags()
+        # Animationen (Positionswechsel): solange etwas läuft, 60-mal pro Sekunde neu zeichnen
+        self.anim: RowAnimator | None = None
+        self._anim_timer = QTimer(self)
+        self._anim_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._anim_timer.setInterval(16)
+        self._anim_timer.timeout.connect(self._anim_step)
+
+    def _anim_step(self) -> None:
+        if self.anim is None or not self.anim.active(time.monotonic()):
+            self._anim_timer.stop()
+        self.update()
+
+    def _anim_draws(self, keys, positions) -> list[Draw]:
+        """Wo jede Zeile gerade zu sehen ist (ohne Animation: an ihrem Platz)."""
+        if self.anim is None:
+            return [Draw(k, i) for i, k in enumerate(keys)]
+        return self.anim.frame(keys, time.monotonic(), positions)
+
+    def _anim_kick(self) -> None:
+        if (
+            self.anim is not None
+            and not self._anim_timer.isActive()
+            and self.anim.active(time.monotonic())
+        ):
+            self._anim_timer.start()
 
     # -- Fenster-Verhalten --
 
@@ -294,6 +321,7 @@ class Overlay(QWidget):
             p.save()
             self.paint_overlay(p)
             p.restore()
+            self._anim_kick()
         else:
             self.paint_placeholder(p)
         if not self._locked:

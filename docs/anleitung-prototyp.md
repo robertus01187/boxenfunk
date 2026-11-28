@@ -38,7 +38,8 @@ Ein-/Ausblenden und nur für LMU.
    „Weich ausblenden“ (der Name läuft vor der nächsten Spalte unsichtbar aus).
 7. **Zuschauen:** Fährt ein Teamkollege, folgen Standings, Relative, VE und Flaggen automatisch dem Auto, in dem du zuletzt gesessen hast. Unter „Beim Zuschauen folgen“ kannst du auch ein anderes Auto wählen. Delta, Inputs und Reifen sind dann aus, weil LMU diese Werte beim Zuschauen nicht liefert.
 8. **Einzelne Widgets aus:** Haken im Boxenfunk-Fenster entfernen.
-9. **Beenden:** Boxenfunk-Fenster schließen.
+9. **Animation:** Im Boxenfunk-Fenster oben auf den Reiter „Animation“. Für Standings und Relative getrennt wählen, wie die Zeilen bei einem Überholmanöver die Plätze tauschen (Aus, Gleiten, Gleiten + Aufleuchten, Überblenden) und wie schnell. Die Vorschau darunter zeigt es sofort.
+10. **Beenden:** Boxenfunk-Fenster schließen.
 
 ## Neue Version holen
 
