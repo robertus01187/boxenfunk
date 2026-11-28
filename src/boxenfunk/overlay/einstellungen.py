@@ -13,10 +13,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPixmap
+from PySide6.QtCore import QMimeData, QPoint, QRect, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QDrag, QPainter, QPixmap
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QCheckBox,
     QColorDialog,
     QComboBox,
@@ -26,8 +25,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
+    QLayout,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -45,9 +43,15 @@ if TYPE_CHECKING:
     from boxenfunk.overlay.controller import Controller
 
 DIALOG_STYLE = """
-QListWidget { background:#121417; border:1px solid #3a3f48; border-radius:4px; padding:3px; }
-QListWidget::item { padding:4px 6px; border-radius:3px; }
-QListWidget::item:selected { background:#2c3038; color:#ffffff; }
+QLabel#chip { background:#111418; color:#ffffff; border:1px solid rgba(255,255,255,51); border-radius:3px;
+  padding:3px 7px; font-weight:600; font-size:13px; }
+QLabel#chip:hover { border-color:#9cc2ff; }
+QLabel#chip[dragging="true"] { color:rgba(255,255,255,102); border-style:dashed; }
+QFrame#chippool { border:1.5px dashed rgba(255,255,255,170); border-radius:3px; background:transparent; }
+QFrame#chipact { border:1px solid #3a3f48; border-radius:3px; background:#121417; }
+QFrame#chippool[over="true"], QFrame#chipact[over="true"] { background:rgba(255,255,255,34); }
+QLabel#chipempty { color:rgba(255,255,255,170); font-size:11px; font-weight:700; background:transparent; }
+QLabel#chiplabel { color:#c9ced6; font-size:12px; }
 QDoubleSpinBox { background:#121417; border:1px solid #3a3f48; border-radius:4px; padding:5px 8px; }
 QLabel#sub { color:#ffb21e; font-weight:700; font-size:12px; margin-top:8px; }
 QPushButton#swatch { min-width:46px; max-width:46px; min-height:20px; padding:2px; }
@@ -57,53 +61,257 @@ QFrame#prevbox QLabel { background:transparent; }
 """
 
 
-class OrderList(QListWidget):
-    """Bausteine: Haken = zeigen, ziehen = Reihenfolge (wie die Bausteinleisten im Entwurf)."""
+CHIP_MIME = "application/x-boxenfunk-baustein"
+
+
+class FlowLayout(QLayout):
+    """Ordnet Bausteine nebeneinander an und bricht in die nächste Zeile um (Qt-Beispiel)."""
+
+    def __init__(self, parent: QWidget | None = None, gap: int = 4) -> None:
+        super().__init__(parent)
+        self._items: list = []
+        self._gap = gap
+        self.setContentsMargins(5, 5, 5, 5)
+
+    def addItem(self, item) -> None:  # noqa: N802
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, i: int):  # noqa: N802
+        return self._items[i] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i: int):  # noqa: N802
+        return self._items.pop(i) if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self):  # noqa: N802
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, w: int) -> int:  # noqa: N802
+        return self._place(QRect(0, 0, w, 0), move=False)
+
+    def setGeometry(self, rect: QRect) -> None:  # noqa: N802
+        super().setGeometry(rect)
+        self._place(rect, move=True)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return self.minimumSize()
+
+    def minimumSize(self) -> QSize:  # noqa: N802
+        size = QSize(60, 30)
+        for it in self._items:
+            size = size.expandedTo(it.minimumSize())
+        m = self.contentsMargins()
+        return size + QSize(m.left() + m.right(), m.top() + m.bottom())
+
+    def _place(self, rect: QRect, move: bool) -> int:
+        m = self.contentsMargins()
+        r = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
+        x, y, line = r.x(), r.y(), 0
+        for it in self._items:
+            hint = it.sizeHint()
+            if x + hint.width() > r.right() and line > 0:
+                x, y, line = r.x(), y + line + self._gap, 0
+            if move:
+                it.setGeometry(QRect(QPoint(x, y), hint))
+            x += hint.width() + self._gap
+            line = max(line, hint.height())
+        return max(30, y + line - rect.y() + m.bottom())
+
+
+class Chip(QLabel):
+    """Ein Baustein: mit der Maus ziehen, Doppelklick = ein/aus."""
+
+    def __init__(self, board: ChipBoard, key: str, name: str, tip: str) -> None:
+        super().__init__(name)
+        self.board = board
+        self.key = key
+        self.setObjectName("chip")
+        self.setToolTip(f"{tip} (Doppelklick = ein/aus)" if tip else "Doppelklick = ein/aus")
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self._press: QPoint | None = None
+
+    def mousePressEvent(self, e) -> None:  # noqa: N802
+        if e.button() == Qt.MouseButton.LeftButton:
+            self._press = e.position().toPoint()
+
+    def mouseMoveEvent(self, e) -> None:  # noqa: N802
+        if self._press is None:
+            return
+        if (e.position().toPoint() - self._press).manhattanLength() < 6:
+            return
+        self._press = None
+        drag = QDrag(self)
+        mime = QMimeData()
+        mime.setData(CHIP_MIME, self.key.encode())
+        drag.setMimeData(mime)
+        drag.setPixmap(self.grab())
+        drag.setHotSpot(e.position().toPoint())
+        self.setProperty("dragging", True)
+        self.style().polish(self)
+        drag.exec(Qt.DropAction.MoveAction)
+        self.setProperty("dragging", False)
+        self.style().polish(self)
+
+    def mouseReleaseEvent(self, _e) -> None:  # noqa: N802
+        self._press = None
+
+    def mouseDoubleClickEvent(self, _e) -> None:  # noqa: N802
+        self.board.toggle(self.key)
+
+
+class ChipZone(QFrame):
+    """Ablage (oben, gestrichelt) oder Reihe im Widget (unten)."""
+
+    def __init__(self, board: ChipBoard, active: bool) -> None:
+        super().__init__()
+        self.board = board
+        self.active = active
+        self.setObjectName("chipact" if active else "chippool")
+        self.setAcceptDrops(True)
+        self.flow = FlowLayout(self)
+        self.empty = QLabel(
+            "Leer: Bausteine von oben hierher ziehen"
+            if active
+            else "ABLAGE (hierher ziehen = ausblenden)"
+        )
+        self.empty.setObjectName("chipempty")
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+
+    def chips(self) -> list[Chip]:
+        out = []
+        for i in range(self.flow.count()):
+            w = self.flow.itemAt(i).widget()
+            if isinstance(w, Chip):
+                out.append(w)
+        return out
+
+    def _over(self, on: bool) -> None:
+        self.setProperty("over", on)
+        self.style().polish(self)
+
+    def dragEnterEvent(self, e) -> None:  # noqa: N802
+        src = e.source()
+        if e.mimeData().hasFormat(CHIP_MIME) and isinstance(src, Chip) and src.board is self.board:
+            e.acceptProposedAction()
+            self._over(True)
+
+    def dragMoveEvent(self, e) -> None:  # noqa: N802
+        e.acceptProposedAction()
+
+    def dragLeaveEvent(self, _e) -> None:  # noqa: N802
+        self._over(False)
+
+    def dropEvent(self, e) -> None:  # noqa: N802
+        self._over(False)
+        key = bytes(e.mimeData().data(CHIP_MIME)).decode()
+        e.acceptProposedAction()
+        at = self.index_at(e.position().toPoint()) if self.active else None
+        self.board.drop(key, self.active, at)  # Bausteine werden nur später gelöscht (deleteLater)
+
+    def index_at(self, pos: QPoint) -> int:
+        """Einfügestelle in der Reihe: vor dem Baustein, über dessen linker Hälfte man loslässt."""
+        order = self.board.value_list()
+        for c in self.chips():
+            g = c.geometry()
+            if pos.y() < g.top() - 2:
+                return order.index(c.key)
+            if g.top() - 2 <= pos.y() <= g.bottom() + 2 and pos.x() < g.center().x():
+                return order.index(c.key)
+        return len(order)
+
+
+class ChipBoard(QWidget):
+    """Bausteine wie im Entwurf: oben die Ablage (ausgeblendet), unten die Reihe im Widget.
+    Ziehen = Reihenfolge ändern oder ein-/ausblenden, Doppelklick = ein/aus."""
 
     def __init__(self, opt: Opt, value: list[str], on_change) -> None:
         super().__init__()
         self.opt = opt
         self._on_change = on_change
-        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
-        self.setDefaultDropAction(Qt.DropAction.MoveAction)
-        self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.fill(value)
-        self.itemChanged.connect(lambda _i: self._emit())
-        self.model().rowsMoved.connect(lambda *_a: self._emit())
-        n = len(opt.choices)
-        self.setMinimumHeight(min(12, n) * 27 + 8)
+        self._val: list[str] = []
+        self._retired: list[QWidget] = []
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        self.pool = ChipZone(self, active=False)
+        self.act = ChipZone(self, active=True)
+        lay.addWidget(self.pool)
+        lay.addWidget(_lab("Im Widget:", "chiplabel"))
+        lay.addWidget(self.act)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.fill(value)
 
     def fill(self, value: list[str]) -> None:
-        self.blockSignals(True)
-        self.clear()
-        names = {k: (name, tip) for k, name, tip in self.opt.choices}
-        rest = [k for k, _, _ in self.opt.choices if k not in value]
-        for k in [*value, *rest]:
-            name, tip = names[k]
-            it = QListWidgetItem(f"≡  {name}")
-            it.setData(Qt.ItemDataRole.UserRole, k)
-            it.setToolTip(tip)
-            it.setFlags(
-                Qt.ItemFlag.ItemIsEnabled
-                | Qt.ItemFlag.ItemIsSelectable
-                | Qt.ItemFlag.ItemIsUserCheckable
-                | Qt.ItemFlag.ItemIsDragEnabled
-            )
-            it.setCheckState(Qt.CheckState.Checked if k in value else Qt.CheckState.Unchecked)
-            self.addItem(it)
-        self.blockSignals(False)
+        keys = [c[0] for c in self.opt.choices]
+        self._val = [k for k in value if k in keys]
+        self._draw()
+
+    def value_list(self) -> list[str]:
+        return list(self._val)
 
     def value(self) -> list[str]:
-        out = []
-        for i in range(self.count()):
-            it = self.item(i)
-            if it.checkState() == Qt.CheckState.Checked:
-                out.append(it.data(Qt.ItemDataRole.UserRole))
-        return out
+        return list(self._val)
 
-    def _emit(self) -> None:
-        QTimer.singleShot(0, lambda: self._on_change(self.value()))
+    def _draw(self) -> None:
+        names = {k: (n, t) for k, n, t in self.opt.choices}
+        # Alte Bausteine erst beim nächsten Neuzeichnen löschen: der gerade gezogene Baustein
+        # steckt beim Ablegen noch mitten im Ziehen (QDrag.exec) und darf dann noch nicht weg.
+        for w in self._retired:
+            w.deleteLater()
+        self._retired = []
+        for zone in (self.pool, self.act):
+            while zone.flow.count():
+                it = zone.flow.takeAt(0)
+                w = it.widget()
+                if w is not None and w is not zone.empty:
+                    w.hide()
+                    self._retired.append(w)
+            zone.empty.hide()
+        rest = [k for k, _, _ in self.opt.choices if k not in self._val]
+        for zone, keys in ((self.pool, rest), (self.act, self._val)):
+            if not keys:
+                zone.flow.addWidget(zone.empty)
+                zone.empty.show()
+            for k in keys:
+                c = Chip(self, k, *names[k])
+                zone.flow.addWidget(c)
+                c.show()
+            zone.updateGeometry()
+
+    def drop(self, key: str, active: bool, at: int | None) -> None:
+        """Baustein ``key`` in die Reihe (an Stelle ``at``) oder in die Ablage legen."""
+        if key not in [c[0] for c in self.opt.choices]:
+            return
+        new = list(self._val)
+        old = new.index(key) if key in new else None
+        if old is not None:
+            new.pop(old)
+        if active:
+            if at is None:
+                at = len(new)
+            elif old is not None and old < at:
+                at -= 1  # Stelle zählte den gezogenen Baustein noch mit
+            new.insert(max(0, min(at, len(new))), key)
+        self._set(new)
+
+    def toggle(self, key: str) -> None:
+        if key in self._val:
+            self._set([k for k in self._val if k != key])
+        else:
+            self._set([*self._val, key])
+
+    def _set(self, new: list[str]) -> None:
+        if new == self._val:
+            return
+        self._val = new
+        self._draw()
+        self._on_change(self.value())
 
 
 class ColorButton(QWidget):
@@ -267,7 +475,7 @@ def _control(ctl: Controller, o: Overlay, opt: Opt, dialog: QWidget) -> QWidget:
     elif opt.kind == "color":
         w = ColorButton(opt, val, setv, dialog)
     elif opt.kind == "order":
-        w = OrderList(opt, list(val or ()), setv)
+        w = ChipBoard(opt, list(val or ()), setv)
     else:  # unbekannte Art: nur anzeigen
         w = _lab(str(val))
     if opt.hint:
@@ -287,7 +495,7 @@ def _set_control(w: QWidget, opt: Opt, val) -> None:
             w.setValue(val)
         elif isinstance(w, ColorButton):
             w.set(val)
-        elif isinstance(w, OrderList):
+        elif isinstance(w, ChipBoard):
             w.fill(list(val or ()))
         elif hasattr(w, "slider"):
             w.slider.blockSignals(True)

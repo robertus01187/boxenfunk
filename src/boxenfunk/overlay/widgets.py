@@ -494,7 +494,7 @@ class StandingsOverlay(Overlay):
             ("sess", "time", "laps", "track"),
             "Kopfzeile",
             STANDINGS_HDR,
-            note="Haken = zeigen. Mit der Maus ziehen = Reihenfolge.",
+            note="Bausteine mit der Maus ziehen: Reihenfolge ändern oder in die Ablage ziehen = ausblenden. Doppelklick schaltet ein/aus.",
         ),
         Opt("kopf_groesse", "Kopfzeile Größe", "choice", "L", "Kopfzeile", SIZES),
         Opt(
@@ -512,7 +512,7 @@ class StandingsOverlay(Overlay):
             tuple(k for k, _, _ in STANDINGS_COLS),
             "Fahrerzeile",
             STANDINGS_COLS,
-            note="Haken = Spalte zeigen. Mit der Maus ziehen = Reihenfolge. Breiten stellst du mit dem Bleistift im Verschiebe-Modus ein.",
+            note="Spalten genauso ziehen wie die Kopfzeile. Fahre mit der Maus über einen Baustein, um zu sehen, was er bedeutet. Breiten stellst du mit dem Bleistift im Verschiebe-Modus ein.",
         ),
         *pit_options("Box & VE"),
         Opt("ve_ok", "VE-Balken: genug", "color", "#52e05a", "Box & VE", group="VE-Balken"),
@@ -1271,7 +1271,7 @@ class RelativeOverlay(Overlay):
             ("air", "track", "vecap"),
             "Kopfzeile",
             RELATIVE_ITEMS,
-            note="Haken = zeigen. Mit der Maus ziehen = Reihenfolge.",
+            note="Bausteine mit der Maus ziehen: Reihenfolge ändern oder in die Ablage ziehen = ausblenden. Doppelklick schaltet ein/aus.",
         ),
         Opt(
             "fuss_bausteine",
@@ -2124,7 +2124,7 @@ class EnergyOverlay(Overlay):
             ("ve", "fuel", "refuel", "plus1", "last", "avg"),
             "Bausteine",
             ENERGY_BLOCKS,
-            note="Haken = im Widget. Von oben nach unten in dieser Reihenfolge, mit der Maus ziehen.",
+            note="Bausteine mit der Maus ziehen: oben = Ablage (ausgeblendet), unten = im Widget, von oben nach unten in dieser Reihenfolge. Doppelklick schaltet ein/aus.",
         ),
         Opt("sicherheit", "Sicherheitsrunden", "int", 1, "Nachtanken", lo=0, hi=5, suffix=" Rd"),
         Opt(
@@ -2503,7 +2503,7 @@ class FuelCalcOverlay(Overlay):
             ("Ø", "QUALI", "LAST", "-1 LAP"),
             "Bausteine",
             ROWS,
-            note="Haken = Zeile zeigen. Mit der Maus ziehen = Reihenfolge.",
+            note="Zeilen mit der Maus ziehen: Reihenfolge ändern oder in die Ablage ziehen = ausblenden. Doppelklick schaltet ein/aus.",
         ),
         Opt("box", "BOX-Zeile (so viel tanken)", "bool", True, "Bausteine"),
         Opt(
@@ -2773,7 +2773,7 @@ class FlagsOverlay(Overlay):
             tuple(k for k, _, _ in FLAG_KINDS),
             "Flaggen",
             FLAG_KINDS,
-            note="Reihenfolge = Wichtigkeit im Stapel (oben = ganz oben). Ohne Haken = Flagge nie zeigen.",
+            note="Reihenfolge = Wichtigkeit im Stapel (links = ganz oben). In die Ablage ziehen = Flagge nie zeigen.",
         ),
         Opt(
             "gelb_vor",

@@ -93,7 +93,7 @@ QFrame#side QPushButton#pri, QPushButton#pri { background:#4a6fb3; border-color:
 QFrame#side QPushButton#pri:checked, QPushButton#pri:checked { background:#ffb21e; border-color:#ffb21e; color:#111; }
 QPushButton#sm { padding:4px 9px; font-size:12px; }
 QPushButton#sit { padding:0; min-width:22px; max-width:22px; min-height:20px; max-height:20px;
-  font-size:11px; font-weight:700; border-radius:3px; background:#ffffff0d; color:#ffffff55;
+  font-size:11px; font-weight:700; border-radius:3px; background:rgba(255,255,255,13); color:rgba(255,255,255,85);
   border:1px solid transparent; }
 QPushButton#sit:checked { background:#2b4a80; color:#ffffff; border-color:#4a6fb3; }
 QFrame#card { background:#23262c; border:1px solid #3a3f48; border-radius:7px; }

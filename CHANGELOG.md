@@ -2,6 +2,17 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [0.8.2] – 2026-11-28
+### Geändert
+- Bausteine im Einstellfenster jetzt wie im Entwurf geplant per Ziehen und Ablegen: oben die
+  gestrichelte Ablage (ausgeblendet), darunter die Reihe „Im Widget“. Bausteine mit der Maus
+  umsortieren, in die Ablage ziehen = ausblenden, zurückziehen = einblenden, Doppelklick schaltet
+  ein/aus. Gilt für Standings (Kopfzeile, Spalten), Relative (Kopf- und Fußzeile), VE & Sprit,
+  Sprit-Rechner (Zeilen) und Flaggen. Vorher war es eine Liste mit Haken.
+### Behoben
+- Startfenster: die Situations-Buchstaben T/Q/R/Z hatten im ausgeschalteten Zustand eine falsche
+  (gelbliche) Farbe.
+
 ## [0.8.1] – 2026-11-28
 ### Hinzugefügt
 - Alle Einstellungen aus den Entwürfen, die LMU hergibt, für jedes Widget unter „Bearbeiten“:

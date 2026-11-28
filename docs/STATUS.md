@@ -2,7 +2,7 @@
 
 > Einzige Wahrheitsquelle zwischen Threads. Am Ende jedes Threads aktualisieren.
 
-**Stand:** 2026-11-28 · **Version:** 0.8.1 (alle LMU-Widget-Einstellungen unter „Bearbeiten“ mit Live-Vorschau) · **Letzter Thread:** Widget-Einstellungen LMU
+**Stand:** 2026-11-28 · **Version:** 0.8.2 (alle LMU-Widget-Einstellungen unter „Bearbeiten“ mit Live-Vorschau, Bausteine per Ziehen und Ablegen) · **Letzter Thread:** Widget-Einstellungen LMU
 
 ## Erledigt
 - T0 (abgenommen: exe startet beim Nutzer, Fenster erscheint): Repo-Gerüst, `pyproject.toml`, Ordnerstruktur, leere Qt-App (Statusfenster, `--version`,
