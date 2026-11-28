@@ -2,6 +2,24 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [0.7.1] – 2026-11-28
+### Hinzugefügt
+- Neues Widget „Sprit-Rechner“ nach Roberts Vorlage: Liter im Tank, Tankbalken, gefahrene und
+  ungefähr gesamte Runden. Zeilen Ø (letzte 5 sauberen Runden), QUALI (schnellste Runde), LAST
+  und -1 LAP mit Verbrauch pro Runde, Runden Rest, Nachtanken und Rest im Ziel. Unten die
+  BOX-Menge (Bedarf auf ganze Liter aufgerundet) mit Haken, wenn sie in einen Stopp passt.
+  Rechenweg wie TinyPedal module_fuel. Beim Zuschauen aus.
+
+## [0.7.0] – 2026-11-28
+### Hinzugefügt
+- Animationen für Positionswechsel in Standings und Relative: Im Boxenfunk-Fenster gibt es
+  jetzt den Reiter „Animation“. Je Widget wählbar: „Aus“ (sofort tauschen, wie TinyPedal),
+  „Gleiten“ (die Zeilen gleiten an ihren neuen Platz), „Gleiten + Aufleuchten“ (zusätzlich
+  kurz grün für gewonnen, rot für verloren) und „Überblenden“. Dazu das Tempo (schnell,
+  normal, langsam). Eine kleine Vorschau direkt im Reiter zeigt die Auswahl sofort.
+  TinyPedal selbst hat keine solche Animation; Boxenfunk behält dessen feste Zeilenplätze und
+  bewegt nur die Anzeige dazwischen. Neue Einstellung „animation“ in prototyp.json.
+
 ## [0.6.1] – 2026-11-15
 ### Behoben
 - Overlays erschienen beim Öffnen von Boxenfunk, obwohl LMU gar nicht lief: Boxenfunk las alte

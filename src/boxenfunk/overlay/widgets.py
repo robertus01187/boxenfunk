@@ -17,6 +17,7 @@ from boxenfunk.core.flags import Flag, FlagState
 from boxenfunk.core.heatmap import COMPOUND_COLOR, COMPOUND_SYMBOL, brake_color, tyre_color
 from boxenfunk.core.views import energy_view, fuel_calc_view, standings_blocks
 from boxenfunk.model.race_state import CarState, PitState, SessionKind
+from boxenfunk.overlay.anim import RowAnimator, y_at
 from boxenfunk.overlay.base import (
     CENTER,
     DIM,
@@ -112,6 +113,17 @@ def draw_logo(
     p.restore()
 
 
+def paint_glow(p: QPainter, r: QRectF, glow: float) -> None:
+    """Aufleuchten nach Positionswechsel: grün = gewonnen, rot = verloren."""
+    if not glow:
+        return
+    col = QColor(GAIN if glow > 0 else LOSS)
+    col.setAlpha(int(120 * min(1.0, abs(glow))))
+    p.fillRect(r, col)
+    col.setAlpha(int(255 * min(1.0, abs(glow))))
+    p.fillRect(QRectF(r.x(), r.y(), r.width() * 0.012 + 3, r.height()), col)
+
+
 def tyre_dot(p: QPainter, compound: str, cx: float, cy: float, r: float) -> None:
     col = TYRE_COLORS.get(compound.lower()[:6].rstrip(), None)
     if col is None:
@@ -176,6 +188,7 @@ class StandingsOverlay(Overlay):
         self._rows = 0
         self.only_my_class = False  # Einstellung „Standings: nur meine Klasse“
         super().__init__(scale)
+        self.anim = RowAnimator()
 
     @property
     def fs(self) -> float:
@@ -261,22 +274,51 @@ class StandingsOverlay(Overlay):
         extra = max(0.0, self.width() - 8 * s - sum(w for _, w in cols))
         cols = [(n, w + extra if n == "name" else w) for n, w in cols]
         width = sum(w for _, w in cols)
-        for cls, rows in self._blocks:
-            self._class_label(p, cls, y, width)
+        # Erst alle festen Zeilenplätze ausrechnen, dann zeichnen: so können Zeilen beim
+        # Positionswechsel zwischen ihren Plätzen gleiten (overlay/anim.py).
+        blocks = []  # (Klasse, y Beschriftung, y Block, Höhe Block, Zeilen-Indizes)
+        ys: list[float] = []
+        flat = []  # (Zeile, k im Block, Block-Nr.)
+        for b, (cls, rows) in enumerate(self._blocks):
+            label_y = y
             y += self.label_h
-            block_h = len(rows) * rh + sum(6 * s for r in rows if r.gap_before)
-            clip = QPainterPath()
-            clip.addRoundedRect(QRectF(0, y, width, block_h), 4 * s, 4 * s)
-            p.save()
-            p.setClipPath(clip)
+            block_y = y
+            idx = []
             for k, row in enumerate(rows):
                 if row.gap_before:
-                    p.fillRect(QRectF(0, y, width, 6 * s), QColor(15, 20, 28, 200))
                     y += 6 * s
-                self._paint_row(p, row, y, k, cols, width)
+                idx.append(len(ys))
+                ys.append(y)
+                flat.append((row, k, b))
                 y += rh
-            p.restore()
+            blocks.append((cls, label_y, block_y, y - block_y, idx))
             y += 6 * s
+        draws = self._anim_draws(
+            [r.car.car_id for r, _, _ in flat], [r.car.class_position for r, _, _ in flat]
+        )
+        by_key = {r.car.car_id: (r, k, b) for r, k, b in flat}
+        for b, (cls, label_y, block_y, block_h, idx) in enumerate(blocks):
+            self._class_label(p, cls, label_y, width)
+            clip = QPainterPath()
+            clip.addRoundedRect(QRectF(0, block_y, width, block_h), 4 * s, 4 * s)
+            p.save()
+            p.setClipPath(clip)
+            # Feste Streifen darunter, damit beim Gleiten keine Lücken entstehen
+            for n, i in enumerate(idx):
+                row = flat[i][0]
+                if row.gap_before:
+                    p.fillRect(QRectF(0, ys[i] - 6 * s, width, 6 * s), QColor(15, 20, 28, 200))
+                p.fillRect(QRectF(0, ys[i], width, rh), ROW_A if n % 2 == 0 else ROW_B)
+            for d in draws:
+                row, k, rb = by_key[d.key]
+                if rb != b:
+                    continue
+                ry = y_at(ys, d.index, rh)
+                p.setOpacity(d.alpha)
+                self._paint_row(p, row, ry, k, cols, width)
+                paint_glow(p, QRectF(0, ry, width, rh), d.glow)
+                p.setOpacity(1.0)
+            p.restore()
 
     def _class_label(self, p: QPainter, cls: str, y: float, width: float) -> None:
         s, fs, h = self.scale, self.fs, self.label_h
@@ -314,7 +356,7 @@ class StandingsOverlay(Overlay):
             elif name == "name":
                 p.setFont(ov_font(fs))
                 p.save()
-                p.setClipRect(QRectF(x, y, w, rh))
+                p.setClipRect(QRectF(x, y, w, rh), Qt.ClipOperation.IntersectClip)
                 text(p, x + pad / 2, y, w * 2, rh, c.driver, DIM if c.in_pits else WHITE)
                 p.restore()
             elif name == "logo":
@@ -414,6 +456,7 @@ class RelativeOverlay(Overlay):
         self.logos = logos or Logos(None)
         self._entries = []
         super().__init__(scale)
+        self.anim = RowAnimator()
 
     @property
     def fs(self) -> float:
@@ -474,39 +517,27 @@ class RelativeOverlay(Overlay):
         me_idx = next((n for n, e in enumerate(self._entries) if e.car.is_player), 0)
         for slot in range(n_slots):
             p.fillRect(QRectF(0, top + slot * rh, w, rh), ROW_A if slot % 2 == 0 else ROW_B)
+        # Zeilen nach Platz; Lücken (weniger Autos als Plätze) bekommen Platzhalter
+        by_slot: dict[int, object] = {}
         for k, e in enumerate(self._entries):
             slot = mid + k - me_idx
-            if not 0 <= slot < n_slots:
+            if 0 <= slot < n_slots:
+                by_slot[slot] = e
+        keys = [by_slot[i].car.car_id if i in by_slot else ("leer", i) for i in range(n_slots)]
+        poss = [by_slot[i].car.class_position if i in by_slot else 0 for i in range(n_slots)]
+        by_key = {by_slot[i].car.car_id: (i, by_slot[i]) for i in by_slot}
+        p.save()
+        p.setClipRect(QRectF(0, top, w, n_slots * rh))
+        for d in self._anim_draws(keys, poss):
+            if d.key not in by_key:
                 continue
-            y = top + slot * rh
-            c = e.car
-            if c.is_player:
-                p.fillRect(QRectF(0, y, w, rh), QColor(200, 162, 74, 235))
-                p.fillRect(QRectF(0, y, 5 * s, rh), YELLOW)
-                col = WHITE
-            else:
-                p.fillRect(QRectF(0, y, w, rh), ROW_A if slot % 2 == 0 else ROW_B)
-                col = LOSS if e.lap_diff > 0 else (QColor("#7db7ff") if e.lap_diff < 0 else WHITE)
-                if c.in_pits:
-                    col = QColor(col.red(), col.green(), col.blue(), 140)
-            p.setFont(ov_font(fs))
-            text(p, 0, y, 2.6 * fs, rh, str(c.class_position), col, RIGHT)
-            p.setFont(ov_font(fs, 600, italic=True))
-            text(p, 2.9 * fs, y, 3.2 * fs, rh, f"#{c.number}", col, RIGHT)
-            p.setFont(ov_font(fs))
-            logo_x = w - 4.8 * fs
-            name_w = max(2 * fs, logo_x - 6.8 * fs)
-            p.save()
-            p.setClipRect(QRectF(6.5 * fs, y, name_w, rh))
-            text(p, 6.5 * fs, y, name_w * 2, rh, c.driver, col)
-            p.restore()
-            if c.in_pits:
-                p.setFont(ov_font(fs * 0.65, 700))
-                text(p, 6.5 * fs + name_w - 2.2 * fs, y, 2.2 * fs, rh, "PIT", ORANGE, RIGHT)
-            draw_logo(p, self.logos, c, logo_x, y, 2 * fs, rh)
-            p.setFont(ov_font(fs))
-            gap = "0.0" if c.is_player else f"{e.gap:+.1f}".replace("-", "−")
-            text(p, 0, y, w - 10 * s, rh, gap, col, RIGHT)
+            slot, e = by_key[d.key]
+            y = top + d.index * rh
+            p.setOpacity(d.alpha)
+            self._paint_entry(p, e, slot, y, w)
+            paint_glow(p, QRectF(0, y, w, rh), d.glow)
+            p.setOpacity(1.0)
+        p.restore()
         # Fuß: Runde, Restzeit (fest unten)
         y = top + n_slots * rh
         me = st.player_car()
@@ -517,6 +548,37 @@ class RelativeOverlay(Overlay):
             text(
                 p, 0, y, w - 12 * s, rh * 1.2, f"Rest: {fmt_clock(st.time_remaining)}", WHITE, RIGHT
             )
+
+    def _paint_entry(self, p: QPainter, e, slot: int, y: float, w: float) -> None:
+        s, fs, rh = self.scale, self.fs, self.rh
+        c = e.car
+        if c.is_player:
+            p.fillRect(QRectF(0, y, w, rh), QColor(200, 162, 74, 235))
+            p.fillRect(QRectF(0, y, 5 * s, rh), YELLOW)
+            col = WHITE
+        else:
+            p.fillRect(QRectF(0, y, w, rh), ROW_A if slot % 2 == 0 else ROW_B)
+            col = LOSS if e.lap_diff > 0 else (QColor("#7db7ff") if e.lap_diff < 0 else WHITE)
+            if c.in_pits:
+                col = QColor(col.red(), col.green(), col.blue(), 140)
+        p.setFont(ov_font(fs))
+        text(p, 0, y, 2.6 * fs, rh, str(c.class_position), col, RIGHT)
+        p.setFont(ov_font(fs, 600, italic=True))
+        text(p, 2.9 * fs, y, 3.2 * fs, rh, f"#{c.number}", col, RIGHT)
+        p.setFont(ov_font(fs))
+        logo_x = w - 4.8 * fs
+        name_w = max(2 * fs, logo_x - 6.8 * fs)
+        p.save()
+        p.setClipRect(QRectF(6.5 * fs, y, name_w, rh), Qt.ClipOperation.IntersectClip)
+        text(p, 6.5 * fs, y, name_w * 2, rh, c.driver, col)
+        p.restore()
+        if c.in_pits:
+            p.setFont(ov_font(fs * 0.65, 700))
+            text(p, 6.5 * fs + name_w - 2.2 * fs, y, 2.2 * fs, rh, "PIT", ORANGE, RIGHT)
+        draw_logo(p, self.logos, c, logo_x, y, 2 * fs, rh)
+        p.setFont(ov_font(fs))
+        gap = "0.0" if c.is_player else f"{e.gap:+.1f}".replace("-", "−")
+        text(p, 0, y, w - 10 * s, rh, gap, col, RIGHT)
 
 
 # --- Delta --------------------------------------------------------------------
