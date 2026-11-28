@@ -18,20 +18,36 @@ from boxenfunk.model.race_state import RaceState
 from boxenfunk.overlay.anim import Draw, RowAnimator
 
 FONT_DIR = Path(__file__).with_name("fonts")
-_family: str | None = None
+# Schriften je Style (alle OFL-Lizenz, siehe fonts/OFL.txt): Stamm -> Dateien
+FONT_FILES = {
+    "Exo2": ("Exo2.ttf", "Exo2-Italic.ttf"),
+    "Roboto": ("Roboto-400.ttf", "Roboto-500.ttf", "Roboto-700.ttf", "Roboto-900.ttf"),
+    "Inter": ("Inter-400.ttf", "Inter-600.ttf", "Inter-700.ttf", "Inter-800.ttf"),
+}
+_families: dict[str, str] = {}
+_font_style = "Exo2"
 
 
-def font_family() -> str:
-    """Exo 2 (Schrift aus dem Design, OFL-Lizenz), sonst Segoe UI."""
-    global _family
-    if _family is None:
+def _load_family(stem: str) -> str:
+    if stem not in _families:
         fams: list[str] = []
-        for f in ("Exo2.ttf", "Exo2-Italic.ttf"):
+        for f in FONT_FILES.get(stem, ()):
             fid = QFontDatabase.addApplicationFont(str(FONT_DIR / f))
             if fid >= 0:
                 fams += QFontDatabase.applicationFontFamilies(fid)
-        _family = fams[0] if fams else "Segoe UI"
-    return _family
+        _families[stem] = fams[0] if fams else "Segoe UI"
+    return _families[stem]
+
+
+def set_font_style(stem: str) -> None:
+    """Schrift des aktiven Styles (overlay/style.py)."""
+    global _font_style
+    _font_style = stem if stem in FONT_FILES else "Exo2"
+
+
+def font_family() -> str:
+    """Schrift des aktiven Styles (Standard Exo 2 aus dem Design), sonst Segoe UI."""
+    return _load_family(_font_style)
 
 
 def ov_font(px: float, weight: int = 600, italic: bool = False) -> QFont:
@@ -61,6 +77,18 @@ HDR_BG = QColor(26, 30, 38, 225)
 ROW_A = QColor(22, 30, 42, 215)
 ROW_B = QColor(30, 38, 52, 215)
 ME_BG = QColor(26, 110, 120, 235)
+# Weitere Rollen, die der Style umfärbt (overlay/style.py)
+GAP_BG = QColor(15, 20, 28, 200)  # Lücke zwischen Standings-Gruppen
+PANEL_BG = QColor(20, 27, 38, 225)  # Hintergrund der Kasten-Widgets
+FC_BG = QColor(14, 16, 20, 232)  # Hintergrund Sprit-Rechner
+REL_ME_BG = QColor(200, 162, 74, 235)  # eigene Zeile im Relative
+REL_ME_BAR = QColor("#f5c518")
+LAP_UP = QColor("#ff7a62")  # Relative: Auto liegt Runden vor mir
+LAP_DOWN = QColor("#7db7ff")  # Relative: Auto liegt Runden hinter mir
+NUM = QColor("#ffffff")  # Startnummer
+STINT = QColor("#ffffff")  # Stint-Runden in den Standings
+THROTTLE = QColor("#3ddc54")
+BRAKE = QColor("#ff4040")
 
 TYRE_COLORS = {
     "soft": QColor("#ff4040"),

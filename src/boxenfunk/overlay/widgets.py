@@ -27,22 +27,34 @@ from boxenfunk.core.flags import Flag, FlagState
 from boxenfunk.core.heatmap import COMPOUND_COLOR, COMPOUND_SYMBOL, brake_color, tyre_color
 from boxenfunk.core.views import energy_view, fuel_calc_view, standings_blocks
 from boxenfunk.model.race_state import CarState, PitState, SessionKind
+from boxenfunk.overlay import style
 from boxenfunk.overlay.anim import RowAnimator, y_at
 from boxenfunk.overlay.base import (
+    BRAKE,
     CENTER,
     DIM,
+    FC_BG,
     GAIN,
+    GAP_BG,
     HDR_BG,
+    LAP_DOWN,
+    LAP_UP,
     LOSS,
     ME_BAR,
     ME_BG,
+    NUM,
     OB,
     ORANGE,
+    PANEL_BG,
     PB,
     RED,
+    REL_ME_BAR,
+    REL_ME_BG,
     RIGHT,
     ROW_A,
     ROW_B,
+    STINT,
+    THROTTLE,
     TYRE_COLORS,
     VE_BLUE,
     WHITE,
@@ -54,6 +66,7 @@ from boxenfunk.overlay.base import (
     ov_font,
     text,
 )
+from boxenfunk.overlay.style import class_color
 
 # --- Herstellerlogos ---------------------------------------------------------
 
@@ -134,6 +147,19 @@ def paint_glow(p: QPainter, r: QRectF, glow: float) -> None:
     p.fillRect(QRectF(r.x(), r.y(), r.width() * 0.012 + 3, r.height()), col)
 
 
+def paint_me_marker(p: QPainter, r: QRectF, s: float, bar: QColor) -> None:
+    """Kennzeichen der eigenen Zeile: Balken links, im Style design_1 dünner Rahmen."""
+    edge = style.me_outline()
+    if edge is None:
+        p.fillRect(QRectF(r.x(), r.y(), 5 * s, r.height()), bar)
+        return
+    p.save()
+    p.setPen(QPen(edge, max(1.0, 1.2 * s)))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5))
+    p.restore()
+
+
 def tyre_dot(p: QPainter, compound: str, cx: float, cy: float, r: float) -> None:
     col = TYRE_COLORS.get(compound.lower()[:6].rstrip(), None)
     if col is None:
@@ -151,23 +177,6 @@ def session_letter(kind: SessionKind) -> str:
 
 
 # --- Standings ----------------------------------------------------------------
-
-
-_CLASS_COLORS = {
-    "hyper": QColor(230, 70, 70),
-    "lmp2": QColor(70, 140, 235),
-    "lmp3": QColor(170, 110, 230),
-    "gt3": QColor(60, 200, 110),
-    "gte": QColor(240, 150, 40),
-}
-
-
-def class_color(cls: str) -> QColor:
-    key = cls.lower().replace(" ", "").replace("lmgt3", "gt3")
-    for k, col in _CLASS_COLORS.items():
-        if k in key:
-            return col
-    return QColor(160, 170, 185)
 
 
 def short_name(name: str) -> str:
@@ -581,7 +590,7 @@ class StandingsOverlay(Overlay):
             for n, i in enumerate(idx):
                 row = flat[i][0]
                 if row.gap_before:
-                    p.fillRect(QRectF(0, ys[i] - 6 * s, width, 6 * s), QColor(15, 20, 28, 200))
+                    p.fillRect(QRectF(0, ys[i] - 6 * s, width, 6 * s), GAP_BG)
                 p.fillRect(QRectF(0, ys[i], width, rh), ROW_A if n % 2 == 0 else ROW_B)
             for d in draws:
                 row, k, rb = by_key[d.key]
@@ -651,9 +660,24 @@ class StandingsOverlay(Overlay):
     def _class_label(self, p: QPainter, cls: str, y: float, width: float) -> None:
         s, fs, h = self.scale, self.fs, self.label_h
         col = class_color(cls)
+        mode = style.current.class_label
+        p.setPen(Qt.PenStyle.NoPen)
+        if mode == "square":
+            # design_1: kleines Quadrat in Klassenfarbe, Name in Textfarbe
+            p.setFont(ov_font(fs * 0.8, 700))
+            q = 0.45 * fs
+            p.fillRect(QRectF(4 * s, y + (h - 2 * s - q) / 2, q, q), col)
+            text(p, 4 * s + q + 0.45 * fs, y, width, h - 2 * s, cls or "?", WHITE)
+            return
+        if mode == "text":
+            # design_2: Name in Klassenfarbe, fett und gesperrt
+            f = ov_font(fs * 0.8, 800)
+            f.setLetterSpacing(f.SpacingType.PercentageSpacing, 108)
+            p.setFont(f)
+            text(p, 2 * s, y, width, h - 2 * s, (cls or "?").upper(), col)
+            return
         p.setFont(ov_font(fs * 0.8, 600))
         tw = p.fontMetrics().horizontalAdvance(cls or "?") + 14 * s
-        p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(col)
         p.drawRoundedRect(QRectF(0, y, tw, h - 2 * s), 3 * s, 3 * s)
         text(p, 0, y, tw, h - 2 * s, cls or "?", QColor("#111"), CENTER)
@@ -664,14 +688,20 @@ class StandingsOverlay(Overlay):
         c = row.car
         bg = ME_BG if c.is_player else (ROW_A if k % 2 == 0 else ROW_B)
         p.fillRect(QRectF(0, y, width, rh), bg)
-        if c.is_player:
-            p.fillRect(QRectF(0, y, 5 * s, rh), ME_BAR)
+        pos_mode = style.current.pos
         x = 0.0
         pad = 4 * s
         for name, w in cols:
             if name == "pos":
                 p.setFont(ov_font(fs))
-                text(p, x, y, w - 0.35 * fs, rh, str(c.class_position), WHITE, RIGHT)
+                pcol = WHITE
+                if pos_mode == "filled":
+                    # design_1: ganzes Feld in Klassenfarbe, Zahl dunkel
+                    p.fillRect(QRectF(x, y, w, rh), class_color(c.car_class))
+                    pcol = QColor("#111")
+                elif pos_mode == "class":
+                    pcol = class_color(c.car_class)
+                text(p, x, y, w - 0.35 * fs, rh, str(c.class_position), pcol, RIGHT)
             elif name == "gain" and row.gained:
                 up = row.gained > 0
                 col = GAIN if up else LOSS
@@ -680,7 +710,7 @@ class StandingsOverlay(Overlay):
                 text(p, x, y, w - pad / 2, rh, str(abs(row.gained)), col, RIGHT)
             elif name == "num":
                 p.setFont(ov_font(fs, 600, italic=True))
-                text(p, x, y, w - pad, rh, c.number, WHITE, RIGHT)
+                text(p, x, y, w - pad, rh, c.number, NUM, RIGHT)
             elif name == "name":
                 f = ov_font(fs)
                 p.setFont(f)
@@ -733,6 +763,8 @@ class StandingsOverlay(Overlay):
                     col = WHITE if abs(v) < 0.05 else (GAIN if v > 0 else LOSS)
                     text(p, x, y, w - pad, rh, f"{abs(v):.1f}", col, RIGHT)
             x += w
+        if c.is_player:
+            paint_me_marker(p, QRectF(0, y, width, rh), s, ME_BAR)
 
     def _pit_cell(self, p: QPainter, c: CarState, stint: int, x, y, w, rh) -> None:
         s, fs = self.scale, self.fs
@@ -753,7 +785,7 @@ class StandingsOverlay(Overlay):
             p.setFont(ov_font(fs * 0.55))
             text(p, x + 3 * s, y, w, rh, "STINT", DIM)
             p.setFont(ov_font(fs))
-            text(p, x, y, w - 4 * s, rh, str(stint), WHITE, RIGHT)
+            text(p, x, y, w - 4 * s, rh, str(stint), STINT, RIGHT)
 
     @staticmethod
     def _chevron(p: QPainter, cx, cy, r, up: bool, col: QColor) -> None:
@@ -824,7 +856,7 @@ class RelativeOverlay(Overlay):
         w = self.width()
         h = self.height()
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(20, 27, 38, 225))
+        p.setBrush(PANEL_BG)
         p.drawRoundedRect(QRectF(0, 0, w, h), 6 * s, 6 * s)
         # Kopf: Temperaturen, eigene VE
         p.setFont(ov_font(fs))
@@ -885,17 +917,33 @@ class RelativeOverlay(Overlay):
     def _paint_entry(self, p: QPainter, e, slot: int, y: float, w: float) -> None:
         s, fs, rh = self.scale, self.fs, self.rh
         c = e.car
+        st = style.current
         if c.is_player:
-            p.fillRect(QRectF(0, y, w, rh), QColor(200, 162, 74, 235))
-            p.fillRect(QRectF(0, y, 5 * s, rh), YELLOW)
+            p.fillRect(QRectF(0, y, w, rh), REL_ME_BG)
+            paint_me_marker(p, QRectF(0, y, w, rh), s, REL_ME_BAR)
             col = WHITE
         else:
             p.fillRect(QRectF(0, y, w, rh), ROW_A if slot % 2 == 0 else ROW_B)
-            col = LOSS if e.lap_diff > 0 else (QColor("#7db7ff") if e.lap_diff < 0 else WHITE)
+            col = LAP_UP if e.lap_diff > 0 else (LAP_DOWN if e.lap_diff < 0 else WHITE)
             if c.in_pits:
                 col = QColor(col.red(), col.green(), col.blue(), 140)
+        if st.rel_stripe and not c.is_player:
+            # design_1: Klassenfarbe als Streifen mit Verlauf am linken Rand
+            cc = class_color(c.car_class)
+            p.fillRect(QRectF(0, y, 0.25 * fs, rh), cc)
+            g = QLinearGradient(0.25 * fs, 0, 2.9 * fs, 0)
+            c0 = QColor(cc)
+            c0.setAlpha(115)
+            c1 = QColor(cc)
+            c1.setAlpha(0)
+            g.setColorAt(0.0, c0)
+            g.setColorAt(1.0, c1)
+            p.fillRect(QRectF(0.25 * fs, y, 2.65 * fs, rh), QBrush(g))
+        pcol = col
+        if st.pos == "class" and not c.is_player:
+            pcol = class_color(c.car_class)
         p.setFont(ov_font(fs))
-        text(p, 0, y, 2.6 * fs, rh, str(c.class_position), col, RIGHT)
+        text(p, 0, y, 2.6 * fs, rh, str(c.class_position), pcol, RIGHT)
         p.setFont(ov_font(fs, 600, italic=True))
         text(p, 2.9 * fs, y, 3.2 * fs, rh, f"#{c.number}", col, RIGHT)
         p.setFont(ov_font(fs))
@@ -950,7 +998,7 @@ class DeltaOverlay(Overlay):
         if best is None and self.locked:
             return  # noch keine gültige Runde: Delta ausblenden (Roberts Wunsch)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(20, 27, 38, 225))
+        p.setBrush(PANEL_BG)
         p.drawRoundedRect(QRectF(0, 0, w, h), 6 * s, 6 * s)
         # Höher gezogen: Inhalt mittig. Zu flach: unten wird zuerst die geschätzte Runde,
         # dann die Bestzeit ausgeblendet.
@@ -1051,7 +1099,7 @@ class InputsOverlay(Overlay):
         s = self.scale
         w, h = self.width(), self.height()
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(20, 27, 38, 225))
+        p.setBrush(PANEL_BG)
         p.drawRoundedRect(QRectF(0, 0, w, h), 6 * s, 6 * s)
         if pl is None:
             return
@@ -1076,7 +1124,7 @@ class InputsOverlay(Overlay):
             def pt(t, v):
                 return QPointF(gx + gw * (1 - (t_end - t) / self.WINDOW), gy + gh * (1 - v))
 
-            for idx, col in ((1, QColor("#3ddc54")), (2, QColor("#ff4040"))):
+            for idx, col in ((1, THROTTLE), (2, BRAKE)):
                 pts = [pt(e[0], e[idx]) for e in self._hist]
                 line = QPolygonF(pts)
                 fill = QPolygonF(line)
@@ -1101,9 +1149,7 @@ class InputsOverlay(Overlay):
                         p.drawPath(abs_path)
         # Balken
         bx = gx + gw + 10 * s
-        for i, (v, col) in enumerate(
-            ((pl.brake, QColor("#ff4040")), (pl.throttle, QColor("#3ddc54")))
-        ):
+        for i, (v, col) in enumerate(((pl.brake, BRAKE), (pl.throttle, THROTTLE))):
             x = bx + i * 22 * s
             p.fillRect(QRectF(x, gy, 16 * s, gh - 14 * s), QColor(255, 255, 255, 25))
             bh = (gh - 14 * s) * max(0.0, min(1.0, v))
@@ -1201,7 +1247,7 @@ class EnergyOverlay(Overlay):
         show_box = room >= 92 * s
         show_lines = room - (92 * s if show_box else 0) >= 52 * s
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(20, 27, 38, 225))
+        p.setBrush(PANEL_BG)
         p.drawRoundedRect(QRectF(0, 0, w, h), 6 * s, 6 * s)
         y = 8 * s
         # Der knappere Wert bekommt den gelben Rand
@@ -1372,7 +1418,7 @@ class FuelCalcOverlay(Overlay):
         w, h = self.width(), self.height()
         fx = w / (self.W * s)  # gestreckte Breite: Spalten wandern mit
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(14, 16, 20, 232))
+        p.setBrush(FC_BG)
         p.drawRoundedRect(QRectF(0, 0, w, h), 5 * s, 5 * s)
 
         # Kopfzeile: Zapfsäule, Liter, Tankbalken, Runden
@@ -1630,7 +1676,7 @@ class TyresOverlay(Overlay):
         ctype = pl.tyre_compound_type[i] if i < len(pl.tyre_compound_type) else 0
         path = QPainterPath()
         path.addRoundedRect(QRectF(x, y, tw, th), 5 * s, 5 * s)
-        p.fillPath(path, QColor(20, 27, 38, 225))
+        p.fillPath(path, PANEL_BG)
 
         # Oben: drei Streifen Lauffläche (links / Mitte / rechts), Farbe nach Mischung
         m = 5 * s

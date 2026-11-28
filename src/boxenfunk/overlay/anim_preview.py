@@ -16,11 +16,12 @@ from boxenfunk.overlay.anim import RowAnimator, y_at
 from boxenfunk.overlay.base import (
     ME_BAR,
     ME_BG,
+    REL_ME_BAR,
+    REL_ME_BG,
     RIGHT,
     ROW_A,
     ROW_B,
     WHITE,
-    YELLOW,
     ov_font,
     text,
 )
@@ -130,8 +131,8 @@ class AnimPreview(QWidget):
             bg = ME_BG if me else (ROW_A if slot % 2 == 0 else ROW_B)
             bar = ME_BAR
         else:
-            bg = QColor(200, 162, 74, 235) if me else (ROW_A if slot % 2 == 0 else ROW_B)
-            bar = YELLOW
+            bg = REL_ME_BG if me else (ROW_A if slot % 2 == 0 else ROW_B)
+            bar = REL_ME_BAR
         p.fillRect(QRectF(0, y, w, rh), bg)
         if me:
             p.fillRect(QRectF(0, y, 4, rh), bar)

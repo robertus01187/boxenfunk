@@ -38,6 +38,9 @@ from boxenfunk.overlay.anim import DEFAULT as ANIM_DEFAULT
 from boxenfunk.overlay.anim import KINDS as ANIM_KINDS
 from boxenfunk.overlay.anim import TEMPOS as ANIM_TEMPOS
 from boxenfunk.overlay.anim_preview import AnimPreview
+from boxenfunk.overlay import style as style_mod
+from boxenfunk.overlay.style import ORDER as STYLE_ORDER
+from boxenfunk.overlay.style import STYLES, apply_style
 from boxenfunk.overlay.base import Overlay
 from boxenfunk.overlay.widgets import (
     DeltaOverlay,
@@ -151,6 +154,8 @@ class Controller(QObject):
         self.cfg_path = cfg_path or config_path()
         self.cfg = load_config(self.cfg_path)
         self.teamcar = TeamCar(self.cfg.get("teamauto"))
+        # Style (Farben und Schrift aller Overlays) vor dem Bau der Widgets setzen
+        apply_style(self.cfg.get("style"))
         self.logo_dir = logo_dir or (app_dir() / "Boxenfunk-Logos")
         logos = Logos(self.logo_dir)
         # Größe je Widget (im Verschiebe-Modus an der Ecke ziehen). Alte Einstellung S/M/L/XL
@@ -250,6 +255,18 @@ class Controller(QObject):
         lay = QVBoxLayout(page)
         self.tabs.addTab(page, "Allgemein")
         self.tabs.addTab(self._build_anim_tab(), "Animation")
+
+        # Style: Farben und Schrift für alle Overlays (Entwürfe aus dem Design-Thread)
+        style_row = QHBoxLayout()
+        style_row.addWidget(QLabel("Style"))
+        self.style_box = QComboBox()
+        for key in STYLE_ORDER:
+            st = STYLES[key]
+            self.style_box.addItem(f"{st.name} – {st.hint}", key)
+        self.style_box.setCurrentIndex(max(0, self.style_box.findData(style_mod.current.key)))
+        self.style_box.currentIndexChanged.connect(self._set_style)
+        style_row.addWidget(self.style_box, 1)
+        lay.addLayout(style_row)
 
         # Voreinstellung je Situation: automatisch passend oder fest zum Bearbeiten
         pre_row = QHBoxLayout()
@@ -419,6 +436,17 @@ class Controller(QObject):
         self.cfg.setdefault("animation", {})[key] = {"art": art, "tempo": tmp}
         preview.configure(art, tmp)
         self._overlay(key).anim.configure(art, tmp)
+        self._save()
+
+    def _set_style(self, _idx: int = 0) -> None:
+        key = self.style_box.currentData()
+        apply_style(key)
+        self.cfg["style"] = key
+        for o in self.overlays:
+            o.relayout()
+            o.update()
+        for _kind, _tempo, preview in getattr(self, "anim_boxes", {}).values():
+            preview.update()
         self._save()
 
     def _toggle(self, key: str, on: bool) -> None:

@@ -2,6 +2,17 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [0.8.0] – 2026-11-28
+### Hinzugefügt
+- Styles zum Ausprobieren: Im Boxenfunk-Fenster (Reiter „Allgemein“, ganz oben) lässt sich der
+  Style aller Overlays umschalten, sofort sichtbar und gespeichert. design_1 = schwarz mit
+  kräftigen Klassenfarben (Platzfeld in Klassenfarbe, Klassen-Streifen im Relative, eigene Zeile
+  mit hellem Rahmen, Schrift Roboto), design_2 = durchsichtig mit Grün-Türkis (Platz in
+  Klassenfarbe, Schrift Inter), design_3 = bisheriges Aussehen (Standard). Vorlage sind die
+  Entwürfe aus dem Design-Thread. Vorbild TinyPedal: dort gibt es Farbwerte je Widget,
+  Klassenfarben in einer eigenen Datei und eine Schrift für alle Widgets; ein Style bündelt das.
+- Schriften Roboto und Inter (OFL-Lizenz) mitgeliefert.
+
 ## [0.7.2] – 2026-11-28
 ### Hinzugefügt
 - Neues Widget „Sprit-Rechner“ nach Roberts Vorlage: Liter im Tank, Tankbalken, gefahrene und
