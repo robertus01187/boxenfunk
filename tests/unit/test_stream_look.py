@@ -150,3 +150,36 @@ def test_stream_style_and_new_widgets_paint(qtbot):
         style.apply_style(style.DEFAULT)
     keys = [c.key for c in ALL_OVERLAYS]
     assert "wetter" in keys and "sektoren" in keys
+
+
+def test_stream_look_button_sets_everything(qtbot, tmp_path):
+    import json
+
+    from test_overlays import FakeSource
+
+    from boxenfunk.overlay.controller import Controller
+
+    ctl = Controller(FakeSource(), tmp_path / "cfg.json", tmp_path / "logos")
+    qtbot.addWidget(ctl.window)
+    # Eigene Einstellung, die bleiben muss
+    ctl.set_widget_opt("standings", "top", 5, "iracing", "rennen")
+    ctl.apply_stream_look()
+    try:
+        assert style.current.key == "design_4"
+        cfg = json.loads((tmp_path / "cfg.json").read_text(encoding="utf-8"))
+        assert cfg["style"] == "design_4"
+        for game in ("lmu", "iracing"):
+            for sit in ("training", "rennen", "zuschauen"):
+                assert ctl.widget_opts("inputs", game, sit)["schaltblitze"] is True
+                st = ctl.widget_opts("standings", game, sit)
+                assert st["kopf2_bausteine"] == ["air", "track", "hum", "grip"]
+                assert ctl.is_shown("wetter", game, sit) and ctl.is_shown("sektoren", game, sit)
+            # Garage bleibt, wie sie war
+            assert not ctl.widget_opts("inputs", game, "garage")["schaltblitze"]
+        assert ctl.widget_opts("standings", "iracing", "rennen")["top"] == 5
+        live = {o.key: o for o in ctl.overlays}
+        assert live["inputs"].opt("schaltblitze")
+        assert live["standings"].x() < live["relative"].x()
+        assert live["wetter"].y() < live["relative"].y()
+    finally:
+        style.apply_style(style.DEFAULT)

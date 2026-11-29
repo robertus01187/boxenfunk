@@ -613,6 +613,21 @@ def _settings_page(ctl: Controller) -> QWidget:
     row.addWidget(ctl.style_box, 1)
     gl.addLayout(row)
     gl.addWidget(_hint("Farben und Schrift für alle Overlays. Wirkt sofort."))
+    b = QPushButton("Stream-Look übernehmen")
+    b.setToolTip(
+        "Richtet alles wie in deinem Stream-Bild ein: Style design_4, Kopfzeilen und Spalten von "
+        "Standings und Relative, Lizenz-Kästchen, Schaltblitze, Wetter und Sektoren an und so "
+        "angeordnet wie im Bild. Für LMU und iRacing, alle Situationen außer Garage. "
+        "Deine anderen Einstellungen bleiben."
+    )
+    b.clicked.connect(ctl.apply_stream_look)
+    gl.addWidget(b)
+    gl.addWidget(
+        _hint(
+            "Ein Klick richtet alles wie im Stream-Bild ein (Style, Kopfzeilen, Schaltblitze, "
+            "Wetter, Sektoren, Anordnung). Deine anderen Einstellungen bleiben."
+        )
+    )
     lay.addWidget(g)
 
     # Teamrennen

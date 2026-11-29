@@ -80,6 +80,30 @@ def situation_of(st) -> str:
     )
 
 
+# „Stream-Look übernehmen“ (Roberts Bild vom 29.11.2026): Style, Widget-Einstellungen und
+# Anordnung mit einem Klick. Nur diese Einstellungen werden gesetzt, alle anderen bleiben.
+STREAM_STYLE = "design_4"
+STREAM_OPTS = {
+    "standings": {
+        "kopf": True,
+        "kopf_bausteine": ["klasse", "sess", "time", "lapof", "sof"],
+        "kopf2_bausteine": ["air", "track", "hum", "grip"],
+        "kopf_ausrichtung": "verteilt",
+        "spalten": ["pos", "gain", "num", "logo", "name", "lic", "gap", "last", "tyre"],
+    },
+    "relative": {
+        "kopf": True,
+        "kopf_bausteine": ["air", "track", "sof", "inc", "clock"],
+        "kopf_verteilt": True,
+        "lizenz": True,
+        "fuss": False,
+    },
+    "inputs": {"schaltblitze": True, "sb_seiten": "beide", "sb_anzahl": "8"},
+}
+STREAM_ON = ("standings", "relative", "inputs", "wetter", "sektoren")
+# Ohne Garage: dort ist im Entwurf alles aus
+STREAM_SITS = ("training", "quali", "rennen", "wiederholung", "zuschauen")
+
 SCALES = {"S": 0.8, "M": 1.0, "L": 1.25, "XL": 1.5}
 
 # Startpositionen als Anteil der Bildschirmgröße (links/oben)
@@ -525,6 +549,68 @@ class Controller(QObject):
         for th in getattr(self, "thumbs", {}).values():
             th.update()
         self._save()
+
+    def apply_stream_look(self) -> None:
+        """Alles wie im Stream-Bild einrichten: Style design_4, Kopfzeilen, Spalten, Lizenz,
+        Schaltblitze, Wetter und Sektoren an und so angeordnet wie im Bild (Standings oben
+        links, Inputs und Sektoren unten links, Wetter und Relative unten rechts). Gilt für
+        LMU und iRacing in allen Situationen außer Garage."""
+        self._save()
+        for game, _ in GAMES:
+            for sit in STREAM_SITS:
+                pr = self.profile(game, sit)
+                for key, vals in STREAM_OPTS.items():
+                    o = self._overlay(key)
+                    cur = self.widget_opts(key, game, sit)
+                    cur.update(
+                        {k: (list(v) if isinstance(v, list) else v) for k, v in vals.items()}
+                    )
+                    pr["einstellungen"][key] = options.changed_only(o.OPTIONS, cur)
+                an = pr.setdefault("an", {})
+                for key in STREAM_ON:
+                    an[key] = True
+        self._apply_preset(self.preset, self.game)
+        pos = self._stream_positions()
+        if pos:
+            for game, _ in GAMES:
+                for sit in STREAM_SITS:
+                    self.profile(game, sit).setdefault("positionen", {}).update(pos)
+            self._apply_preset(self.preset, self.game)
+        box = getattr(self, "style_box", None)
+        if box is not None and box.findData(STREAM_STYLE) >= 0:
+            box.setCurrentIndex(box.findData(STREAM_STYLE))  # löst _set_style aus
+        apply_style(STREAM_STYLE)
+        self.cfg["style"] = STREAM_STYLE
+        for o in self.overlays:
+            o.relayout()
+            o.update()
+        self._save()
+        if hasattr(self, "move_btn"):
+            self._refresh_visibility()
+        self._refresh_start()
+
+    def _stream_positions(self) -> dict:
+        """Plätze wie im Stream-Bild, passend zur Bildschirmgröße und Widget-Größe."""
+        screen = QGuiApplication.primaryScreen()
+        if screen is None:
+            return {}
+        g = screen.availableGeometry()
+        m = int(min(g.width(), g.height()) * 0.015)
+        for o in self.overlays:
+            o.relayout()
+        size = {o.key: (o.width(), o.height()) for o in self.overlays}
+        x0, y0, x1, y1 = g.x() + m, g.y() + m, g.x() + g.width() - m, g.y() + g.height() - m
+        iw, ih = size["inputs"]
+        rw, rh = size["relative"]
+        ww, wh = size["wetter"]
+        _, sh = size["sektoren"]
+        return {
+            "standings": [x0, y0],
+            "inputs": [x0, y1 - ih],
+            "sektoren": [x0 + iw + m, y1 - sh],
+            "relative": [x1 - rw, y1 - rh],
+            "wetter": [x1 - ww, y1 - rh - m - wh],
+        }
 
     def _toggle(self, key: str, on: bool) -> None:
         self.enabled[key] = on

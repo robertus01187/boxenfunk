@@ -94,9 +94,9 @@ Spiels vergleichen. Siehst du etwas Falsches, merk dir grob die Uhrzeit oder mac
 - **Sektoren** (ab 0.9.0, erst aus): deine letzten Sektorzeiten (neueste oben) und wie viel du
   gegenüber der besten Runde der Session gewonnen (grün) oder verloren (rot) hast, darunter
   Letzte / Beste / Optimal.
-- **Stream-Look:** Einstellungen → Style „design_4“. Wie im Stream-Bild zusätzlich: Standings →
-  Bearbeiten → Kopfzeile: Kopfzeile 2 mit Luft, Strecke, Feuchte, Grip füllen und Ausrichtung
-  „über die ganze Breite verteilt“; Spalte „Lizenz“ dazu (iRacing).
+- **Stream-Look:** Einstellungen → „Stream-Look übernehmen“. Ein Klick stellt alles wie im
+  Stream-Bild ein (Style design_4, Kopfzeilen, Lizenz, Schaltblitze, Wetter, Sektoren, Anordnung).
+  Einzeln geht es auch: Style „design_4“, Standings → Bearbeiten → Kopfzeile 2 usw.
 - **VE & Sprit:** Stand und Restrunden (Durchschnitt der letzten 5 sauberen Runden), der knappere
   Wert gelb markiert. Kasten „+1 Runde“: wie viel du pro Runde verbrauchen darfst, um eine Runde
   länger zu fahren, und wie viel du dafür sparen musst.

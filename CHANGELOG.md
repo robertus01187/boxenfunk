@@ -22,6 +22,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionier
   Klasse, SoF, Runde x/y, Feuchte, Grip, Wind, Himmel, Uhrzeit; Incidents „2x/17“ in iRacing;
   neue Spalte „Lizenz“ (Kästchen mit Lizenz und iRating, nur iRacing).
 - Relative: Kopfzeile über die ganze Breite verteilt, Lizenz + iRating, dieselben neuen Bausteine.
+- Einstellungen: Knopf **„Stream-Look übernehmen“**. Ein Klick richtet alles wie im Stream-Bild
+  ein: Style design_4, Kopfzeilen und Spalten von Standings und Relative, Lizenz, Schaltblitze,
+  Wetter und Sektoren an und angeordnet wie im Bild. Für LMU und iRacing, alle Situationen außer
+  Garage; andere Einstellungen bleiben.
 
 ## [0.8.5] – 2026-11-29
 ### Hinzugefügt
