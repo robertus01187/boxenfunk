@@ -264,15 +264,10 @@ def test_chip_board_drag_and_drop(qtbot, tmp_path: Path):
     solo.show()
     qtbot.waitExposed(solo)
     first = solo.act.chips()[0]
-    try:
-        qtbot.waitUntil(lambda: first.geometry().width() > 10)
-    except Exception as exc:  # Fehlersuche Windows-CI (wird wieder entfernt)
-        raise AssertionError(
-            f"act={solo.act.geometry()} pool={solo.pool.geometry()} solo={solo.geometry()} "
-            f"vis={first.isVisible()} hint={first.sizeHint()} n={len(solo.act.chips())} "
-            f"lay={solo.act.layout().geometry()} cnt={solo.act.layout().count()} "
-            f"parent={first.parent() is solo.act} geo={[c.geometry() for c in solo.act.chips()][:3]}"
-        ) from exc
+    # Warten, bis die Reihe angeordnet ist. Nicht auf eine Mindestbreite: Unter Windows ohne
+    # Bildschirm (CI) nimmt Qt eine der mitgelieferten schmalen Schriften, „VE“ ist dann nur
+    # 10 Punkte breit.
+    qtbot.waitUntil(lambda: first.geometry().width() > 2)
     last_key = solo.value()[-1]
     mime = QMimeData()
     mime.setData(CHIP_MIME, last_key.encode())
