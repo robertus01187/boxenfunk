@@ -68,7 +68,6 @@ WIDGET_INFO = {
     "flaggen": "Gelb, Blau, FCY, Box",
     "reifen": "Temperatur, Abnutzung, Druck",
     "wetter": "Himmel, Temperaturen, Wind, Grip",
-    "sektoren": "Sektorzeiten gegen die beste Runde",
 }
 
 START_STYLE = """
@@ -616,7 +615,7 @@ def _settings_page(ctl: Controller) -> QWidget:
     b = QPushButton("Stream-Look übernehmen")
     b.setToolTip(
         "Richtet alles wie in deinem Stream-Bild ein: Style design_4, Kopfzeilen und Spalten von "
-        "Standings und Relative, Lizenz-Kästchen, Schaltblitze, Wetter und Sektoren an und so "
+        "Standings und Relative, Lizenz-Kästchen, Schaltblitze und Wetter an und so "
         "angeordnet wie im Bild. Für LMU und iRacing, alle Situationen außer Garage. "
         "Deine anderen Einstellungen bleiben."
     )
@@ -625,7 +624,7 @@ def _settings_page(ctl: Controller) -> QWidget:
     gl.addWidget(
         _hint(
             "Ein Klick richtet alles wie im Stream-Bild ein (Style, Kopfzeilen, Schaltblitze, "
-            "Wetter, Sektoren, Anordnung). Deine anderen Einstellungen bleiben."
+            "Wetter, Anordnung). Deine anderen Einstellungen bleiben."
         )
     )
     lay.addWidget(g)

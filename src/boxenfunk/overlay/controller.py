@@ -37,7 +37,6 @@ from boxenfunk.overlay.widgets import (
     InputsOverlay,
     Logos,
     RelativeOverlay,
-    SectorsOverlay,
     StandingsOverlay,
     TyresOverlay,
     WeatherOverlay,
@@ -100,7 +99,7 @@ STREAM_OPTS = {
     },
     "inputs": {"schaltblitze": True, "sb_seiten": "beide", "sb_anzahl": "8"},
 }
-STREAM_ON = ("standings", "relative", "inputs", "wetter", "sektoren")
+STREAM_ON = ("standings", "relative", "inputs", "wetter")
 # Ohne Garage: dort ist im Entwurf alles aus
 STREAM_SITS = ("training", "quali", "rennen", "wiederholung", "zuschauen")
 
@@ -117,7 +116,6 @@ DEFAULT_POS = {
     "flaggen": (0.44, 0.16),
     "reifen": (0.84, 0.72),
     "wetter": (0.72, 0.44),
-    "sektoren": (0.26, 0.62),
 }
 
 
@@ -184,7 +182,6 @@ class Controller(QObject):
             FlagsOverlay(sizes.get("flaggen", base)),
             TyresOverlay(sizes.get("reifen", base)),
             WeatherOverlay(sizes.get("wetter", base)),
-            SectorsOverlay(sizes.get("sektoren", base)),
         ]
         # Gestreckte Breite/Höhe je Widget (im Verschiebe-Modus an den Kanten ziehen)
         for o in self.overlays:
@@ -552,8 +549,8 @@ class Controller(QObject):
 
     def apply_stream_look(self) -> None:
         """Alles wie im Stream-Bild einrichten: Style design_4, Kopfzeilen, Spalten, Lizenz,
-        Schaltblitze, Wetter und Sektoren an und so angeordnet wie im Bild (Standings oben
-        links, Inputs und Sektoren unten links, Wetter und Relative unten rechts). Gilt für
+        Schaltblitze und Wetter an und so angeordnet wie im Bild (Standings oben
+        links, Inputs unten links, Wetter und Relative unten rechts). Gilt für
         LMU und iRacing in allen Situationen außer Garage."""
         self._save()
         for game, _ in GAMES:
@@ -600,14 +597,12 @@ class Controller(QObject):
             o.relayout()
         size = {o.key: (o.width(), o.height()) for o in self.overlays}
         x0, y0, x1, y1 = g.x() + m, g.y() + m, g.x() + g.width() - m, g.y() + g.height() - m
-        iw, ih = size["inputs"]
+        _, ih = size["inputs"]
         rw, rh = size["relative"]
         ww, wh = size["wetter"]
-        _, sh = size["sektoren"]
         return {
             "standings": [x0, y0],
             "inputs": [x0, y1 - ih],
-            "sektoren": [x0 + iw + m, y1 - sh],
             "relative": [x1 - rw, y1 - rh],
             "wetter": [x1 - ww, y1 - rh - m - wh],
         }

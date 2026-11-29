@@ -2,7 +2,7 @@
 
 > Einzige Wahrheitsquelle zwischen Threads. Am Ende jedes Threads aktualisieren.
 
-**Stand:** 2026-11-29 · **Version:** 0.9.0 (Stream-Look design_4, Schaltblitze, Widgets Wetter und Sektoren) · **Letzter Thread:** Overlay-Design aus Screenshot nachbauen
+**Stand:** 2026-11-29 · **Version:** 0.9.0 (Stream-Look design_4, Schaltblitze, Widget Wetter) · **Letzter Thread:** Overlay-Design aus Screenshot nachbauen
 
 ## Erledigt
 - T0 (abgenommen: exe startet beim Nutzer, Fenster erscheint): Repo-Gerüst, `pyproject.toml`, Ordnerstruktur, leere Qt-App (Statusfenster, `--version`,
@@ -42,11 +42,11 @@
 
 - Stream-Look (v0.9.0, Branch `claude/project-thread-90487m`): Style `design_4`
   (`overlay/style.py`, Positionsspalte `pos="strip"`), Schaltblitze im Inputs-Widget
-  (`core/revlights.py`, wie TinyPedal rpm_led, iRacing PlayerCarSL*RPM), Widgets Wetter
-  (`WeatherOverlay`) und Sektoren (`SectorsOverlay`, `core/sectors.py`, beliebig viele Sektoren aus
-  iRacing SplitTimeInfo), neue Datenfelder (Feuchte, Wind, Himmel, Grip, Incident-Grenze,
+  (`core/revlights.py`, wie TinyPedal rpm_led, iRacing PlayerCarSL*RPM), Widget Wetter
+  (`WeatherOverlay`), Knopf „Stream-Look übernehmen“ (`Controller.apply_stream_look`), neue Datenfelder (Feuchte, Wind, Himmel, Grip, Incident-Grenze,
   Sektor-Anfänge, iRating/Lizenz/Land, Gänge, Begrenzer). Neue Widgets sind erst aus
-  (`Overlay.default_on`). Nicht gebaut: Länderflaggen (iRacing meldet das Land als Text
+  (`Overlay.default_on`). Sektoren-Widget („VS Session Best Lap“) auf Roberts Wunsch wieder entfernt: gehört zu iRacing selbst.
+  Nicht gebaut: Länderflaggen (iRacing meldet das Land als Text
   `FlairName`, Flaggenbilder fehlen), „Show reference car“, Wetter-Vorhersage aus dem Entwurf.
 
 ## Entscheidungen

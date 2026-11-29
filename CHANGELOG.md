@@ -14,17 +14,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionier
   Schaltlichter des Autos. LMU und iRacing.
 - Neues Widget **Wetter**: Himmel (klar … Gewitter), Grip, Luft- und Streckentemperatur, Nässe,
   dazu nur in iRacing Luftfeuchte und Wind mit Kompass. Erst aus, im Startfenster einschalten.
-- Neues Widget **Sektoren** („gegen beste Runde der Session“): die zuletzt gefahrenen Sektoren
-  untereinander mit Zeit und Unterschied, darunter Letzte / Beste / Optimal. Vergleich mit der
-  schnellsten Runde deiner Klasse, deiner Bestzeit oder der optimalen Runde. In iRacing mit allen
-  Sektoren der Strecke (oft mehr als drei). Erst aus, im Startfenster einschalten.
 - Standings: zweite Kopfzeile, Ausrichtung „über die ganze Breite verteilt“, neue Bausteine
   Klasse, SoF, Runde x/y, Feuchte, Grip, Wind, Himmel, Uhrzeit; Incidents „2x/17“ in iRacing;
   neue Spalte „Lizenz“ (Kästchen mit Lizenz und iRating, nur iRacing).
 - Relative: Kopfzeile über die ganze Breite verteilt, Lizenz + iRating, dieselben neuen Bausteine.
 - Einstellungen: Knopf **„Stream-Look übernehmen“**. Ein Klick richtet alles wie im Stream-Bild
-  ein: Style design_4, Kopfzeilen und Spalten von Standings und Relative, Lizenz, Schaltblitze,
-  Wetter und Sektoren an und angeordnet wie im Bild. Für LMU und iRacing, alle Situationen außer
+  ein: Style design_4, Kopfzeilen und Spalten von Standings und Relative, Lizenz, Schaltblitze
+  und Wetter an und angeordnet wie im Bild. Für LMU und iRacing, alle Situationen außer
   Garage; andere Einstellungen bleiben.
 
 ## [0.8.5] – 2026-11-29

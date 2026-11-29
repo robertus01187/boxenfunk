@@ -1,10 +1,9 @@
-"""Stream-Look (Roberts Bild vom 29.11.2026): Schaltblitze, Sektoren, Wetter, SoF, Lizenz."""
+"""Stream-Look (Roberts Bild vom 29.11.2026): Schaltblitze, Wetter, SoF, Lizenz."""
 
 from __future__ import annotations
 
 from boxenfunk.adapters.iracing.translate import _grip, _lic_color, _sector_starts, _sky
 from boxenfunk.core.revlights import COLORS, led_color, lit_count, rev_state
-from boxenfunk.core.sectors import SectorLog, sector_edges, split
 from boxenfunk.model.race_state import CarState, PlayerState
 from boxenfunk.overlay import style
 from boxenfunk.overlay.demo import DemoRace
@@ -74,21 +73,6 @@ def test_inputs_rev_row_on_off(qtbot):
     assert not o.grab().isNull()
 
 
-def test_sector_times_many_sectors():
-    edges = sector_edges([0.0, 0.25, 0.5, 0.75], 4000.0, [1, 2])
-    assert edges == [1000.0, 2000.0, 3000.0]
-    assert sector_edges([], 4000.0, [1300.0, 2600.0]) == [1300.0, 2600.0]
-    lap = [(d, d / 40.0) for d in range(0, 4000, 10)]  # 40 m/s
-    secs = split(lap, edges, 100.0)
-    assert [round(x, 3) for x in secs] == [25.0, 25.0, 25.0, 25.0]
-    log = SectorLog()
-    log.running(3, lap[:150], edges)  # bis 1490 m: Sektor 1 fertig
-    assert [(e.lap, e.sector) for e in log.history] == [(3, 1)]
-    log.finished(3, lap, edges, 100.0)
-    assert [(e.lap, e.sector) for e in log.history][:2] == [(3, 4), (3, 3)]
-    assert len(log.history) == 4  # nichts doppelt
-
-
 def test_sof_compass_and_header_items():
     cars = [
         CarState(str(i), f"F{i}", str(i), "", "", "", "GT3", i + 1, irating=ir)
@@ -149,7 +133,7 @@ def test_stream_style_and_new_widgets_paint(qtbot):
     finally:
         style.apply_style(style.DEFAULT)
     keys = [c.key for c in ALL_OVERLAYS]
-    assert "wetter" in keys and "sektoren" in keys
+    assert "wetter" in keys and "sektoren" not in keys
 
 
 def test_stream_look_button_sets_everything(qtbot, tmp_path):
@@ -173,7 +157,7 @@ def test_stream_look_button_sets_everything(qtbot, tmp_path):
                 assert ctl.widget_opts("inputs", game, sit)["schaltblitze"] is True
                 st = ctl.widget_opts("standings", game, sit)
                 assert st["kopf2_bausteine"] == ["air", "track", "hum", "grip"]
-                assert ctl.is_shown("wetter", game, sit) and ctl.is_shown("sektoren", game, sit)
+                assert ctl.is_shown("wetter", game, sit)
             # Garage bleibt, wie sie war
             assert not ctl.widget_opts("inputs", game, "garage")["schaltblitze"]
         assert ctl.widget_opts("standings", "iracing", "rennen")["top"] == 5
