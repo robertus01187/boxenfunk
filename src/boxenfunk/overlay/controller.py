@@ -37,8 +37,10 @@ from boxenfunk.overlay.widgets import (
     InputsOverlay,
     Logos,
     RelativeOverlay,
+    SectorsOverlay,
     StandingsOverlay,
     TyresOverlay,
+    WeatherOverlay,
 )
 
 # Voreinstellungen je Spielsituation: welche Widgets an sind, Position, Größe und Form
@@ -90,6 +92,8 @@ DEFAULT_POS = {
     "spritrechner": (0.72, 0.06),
     "flaggen": (0.44, 0.16),
     "reifen": (0.84, 0.72),
+    "wetter": (0.72, 0.44),
+    "sektoren": (0.26, 0.62),
 }
 
 
@@ -155,6 +159,8 @@ class Controller(QObject):
             FuelCalcOverlay(sizes.get("spritrechner", base)),
             FlagsOverlay(sizes.get("flaggen", base)),
             TyresOverlay(sizes.get("reifen", base)),
+            WeatherOverlay(sizes.get("wetter", base)),
+            SectorsOverlay(sizes.get("sektoren", base)),
         ]
         # Gestreckte Breite/Höhe je Widget (im Verschiebe-Modus an den Kanten ziehen)
         for o in self.overlays:
@@ -171,7 +177,9 @@ class Controller(QObject):
         for key in ANIM_WIDGETS:
             a = self._anim_cfg(key)
             self._overlay(key).anim.configure(a["art"], a["tempo"])
-        self.enabled = {o.key: self.cfg.get("an", {}).get(o.key, True) for o in self.overlays}
+        self.enabled = {
+            o.key: self.cfg.get("an", {}).get(o.key, o.default_on) for o in self.overlays
+        }
         self._demo = None  # Beispielrennen für die Vorschau, erst beim ersten Öffnen
         self.has_data = False
         self._place_overlays()
@@ -253,7 +261,9 @@ class Controller(QObject):
         for (key, sit), b in self.sit_buttons.items():
             on = self.enabled[key] if sit == self.preset else presets.get(sit, {}).get("an", {})
             b.blockSignals(True)
-            b.setChecked(bool(on if isinstance(on, bool) else on.get(key, True)))
+            b.setChecked(
+                bool(on if isinstance(on, bool) else on.get(key, self._overlay(key).default_on))
+            )
             b.blockSignals(False)
         for g, b in getattr(self, "game_buttons", {}).items():
             b.setChecked(g == self.game)
@@ -269,7 +279,7 @@ class Controller(QObject):
         )
         for key, (pill, count, btn) in self.preset_rows.items():
             an = self.enabled if key == self.preset else presets.get(key, {}).get("an", {})
-            k = sum(1 for o in self.overlays if an.get(o.key, True))
+            k = sum(1 for o in self.overlays if an.get(o.key, o.default_on))
             count.setText(f"{k} von {len(self.overlays)} Widgets an")
             pill.setVisible(key == self.preset)
             pill.setObjectName("pill" if self.preset_mode == "auto" else "pilledit")
@@ -422,7 +432,7 @@ class Controller(QObject):
     def is_shown(self, key: str, game: str | None = None, sit: str | None = None) -> bool:
         if self._is_live(game, sit):
             return bool(self.enabled[key])
-        return bool(self.profile(game, sit).get("an", {}).get(key, True))
+        return bool(self.profile(game, sit).get("an", {}).get(key, self._overlay(key).default_on))
 
     def set_shown(
         self, key: str, on: bool, game: str | None = None, sit: str | None = None

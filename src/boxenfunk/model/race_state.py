@@ -83,6 +83,11 @@ class CarState:
     sector: int | None = (
         None  # Sektor 1–3, in dem das Auto gerade fährt (None = Spiel meldet keinen)
     )
+    # Nur iRacing: Wertung und Lizenz (z. B. 2082 und "C 3.54", Lizenzfarbe "#ff..."), Land
+    irating: int | None = None
+    license: str = ""
+    license_color: str = ""
+    country: str = ""
 
 
 @dataclass(slots=True)
@@ -97,6 +102,14 @@ class PlayerState:
     speed_kmh: float = 0.0
     rpm: float = 0.0
     rpm_max: float = 0.0
+    gear_max: int | None = None  # Anzahl Vorwärtsgänge
+    limiter: bool = False  # Boxen-Tempobegrenzer an
+    # Nur iRacing: Drehzahlen, bei denen die Schaltlichter des Autos anfangen / voll sind /
+    # blinken (PlayerCarSLFirstRPM, …ShiftRPM, …BlinkRPM)
+    shift_first: float | None = None
+    shift_rpm: float | None = None
+    shift_blink: float | None = None
+    incidents: int | None = None  # nur iRacing: eigene Incident-Punkte
     abs_active: bool = False
     tc_active: bool | None = None  # None = Spiel meldet es nicht
     delta_best: float | None = None  # Sekunden zur eigenen Bestzeit (positiv = langsamer)
@@ -143,6 +156,16 @@ class RaceState:
     wetness: float | None = None  # 0 = trocken, 1 = nass
     rain: float | None = None
     sector_yellow: bool = False  # irgendwo auf der Strecke Gelb (lokale Gelbphase)
+    humidity: float | None = None  # Luftfeuchte 0–1 (nur iRacing)
+    wind_speed: float | None = None  # m/s (nur iRacing)
+    wind_dir: float | None = None  # Bogenmaß, woher der Wind kommt, 0 = Norden (nur iRacing)
+    # Himmel wie TinyPedal cloud_coverage: 0 klar … 4 bedeckt, 5–10 Regen in Stufen
+    sky: int | None = None
+    grip: str = ""  # Gummi auf der Strecke: gruen | niedrig | mittel | hoch | voll | alt
+    incident_limit: int | None = None  # nur iRacing: Incident-Grenze der Session
+    # Anfang jedes Sektors als Anteil der Runde (iRacing SplitTimeInfo, z. B. [0, 0.31, …]);
+    # leer = Spiel meldet keine (LMU: drei Sektoren, Grenzen über CarState.sector)
+    sector_starts: list[float] = field(default_factory=list)
     cars: list[CarState] = field(default_factory=list)  # sortiert nach Gesamtplatz
     player: PlayerState | None = None
     player_id: str | None = None

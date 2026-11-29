@@ -703,7 +703,8 @@ NOTES = {
     "inputs": "Die Bremslinie wird gelb, wenn ABS eingreift. „TC markieren“ gibt es nur in LMU. "
     "LEDs: links = linke Räder, rechts = rechte Räder, oben = vorne, unten = hinten. Rot = Rad "
     "blockiert, lila = Rad dreht durch. ABS lässt alle LEDs gelb flackern, TC blau. iRacing meldet "
-    "nur ABS, darum sind dort TC, Blockieren und Durchdrehen durchgestrichen.",
+    "nur ABS, darum sind dort TC, Blockieren und Durchdrehen durchgestrichen. Schaltblitze: "
+    "LED-Reihe oben, grün → gelb → rot mit der Drehzahl, blinkt am Schaltpunkt.",
     "energie": "Die Zahl rechts sind die Runden, die du mit dem Rest noch fahren kannst. In LMU "
     "wird der knappere Wert (VE oder Sprit) markiert. +1 Runde: so viel darfst du pro Runde "
     "verbrauchen, um eine Runde länger zu fahren. iRacing kennt keine VE, dort wird nur mit Sprit "
@@ -1236,7 +1237,7 @@ class SettingsDialog(QDialog):
         demo = self.ctl.demo(quali=self.mode == "quali", game=self.game)
         if advance:
             demo.tick(0.1)
-        if self.o.key == "delta" and self.preview.state is not demo.state:
+        if self.o.key in ("delta", "sektoren") and self.preview.state is not demo.state:
             self._warm_delta(demo)
         self.pane.message = self._message()
         if self.pane.message:
@@ -1250,7 +1251,7 @@ class SettingsDialog(QDialog):
         self.pane.set_pixmap(pm)
 
     def _warm_delta(self, demo) -> None:
-        """Delta-Vorschau: das Beispielrennen gut zwei Runden vorspulen, damit es schon
+        """Delta- und Sektoren-Vorschau: das Beispielrennen gut zwei Runden vorspulen, damit es schon
         Vergleichsrunden gibt (letzte Runde, Optimal, Feld), statt erst nach Minuten."""
         o = self.preview
         if o._ref()[1] is not None and o.trace.optimal_time is not None:

@@ -35,7 +35,8 @@ class Style:
     font: str  # Dateiname-Stamm in overlay/fonts: "Exo2", "Roboto", "Inter"
     colors: dict[str, str]  # Rolle in overlay.base -> Farbe (#rrggbb oder #rrggbbaa)
     classes: dict[str, str]  # Klasse (klein) -> Farbe
-    pos: str = "plain"  # Positionszahl: plain | filled (Feld in Klassenfarbe) | class (Zahl)
+    # Positionszahl: plain | filled (Feld in Klassenfarbe) | class (Zahl) | strip (helle Spalte)
+    pos: str = "plain"
     class_label: str = "pill"  # Klassen-Kopf: pill+Linie | square (Quadrat+Text) | text
     rel_stripe: bool = False  # Relative: Klassenfarbe als Verlauf am linken Rand
     me_outline: str | None = None  # eigene Zeile mit dünnem Rahmen in dieser Farbe
@@ -185,9 +186,55 @@ STYLES: dict[str, Style] = {
             "gte": "#f09628",
         },
     ),
+    # Nach Roberts Stream-Bild vom 29.11.2026: fast schwarze, leicht durchsichtige Zeilen,
+    # helle Platz-Spalte links, eigene Zeile hellgrau, weiße fette Schrift, Nummern grau
+    "design_4": Style(
+        key="design_4",
+        name="design_4",
+        hint="Stream-Look: schwarz, helle Platz-Spalte",
+        font="Inter",
+        colors={
+            **_AKTUELL,
+            "WHITE": "#f5f6f8",
+            "DIM": "#8e939c",
+            "GAIN": "#3fd46a",
+            "LOSS": "#f04848",
+            "PB": "#3fd46a",
+            "OB": "#b25cff",
+            "ME_BAR": "#f5f6f8",
+            "ORANGE": "#f0a53a",
+            "RED": "#f04848",
+            "BLUE": "#4f8df5",
+            "VE_BLUE": "#4f8df5",
+            "HDR_BG": "#0c0d10e0",
+            "ROW_A": "#0c0d10c8",
+            "ROW_B": "#111216c8",
+            "ME_BG": "#4a4d55d8",
+            "GAP_BG": "#0c0d10a0",
+            "PANEL_BG": "#0c0d10d8",
+            "FC_BG": "#0c0d10e0",
+            "REL_ME_BG": "#4a4d55d8",
+            "REL_ME_BAR": "#f5f6f8",
+            "LAP_UP": "#f07a62",
+            "LAP_DOWN": "#6fa8ff",
+            "NUM": "#9aa0aa",
+            "STINT": "#f5f6f8",
+            "THROTTLE": "#2fe08a",
+            "BRAKE": "#e0303f",
+        },
+        classes={
+            "hyper": "#f0c419",
+            "lmp2": "#4f8df5",
+            "lmp3": "#a46cf0",
+            "gt3": "#3fd46a",
+            "gte": "#f0a53a",
+        },
+        pos="strip",
+        class_label="text",
+    ),
 }
 
-ORDER = ("design_1", "design_2", "design_3")
+ORDER = ("design_1", "design_2", "design_3", "design_4")
 
 # Was gerade gilt (von den Widgets beim Zeichnen gelesen)
 current: Style = STYLES[DEFAULT]

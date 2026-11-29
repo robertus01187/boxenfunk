@@ -191,6 +191,8 @@ def _player(c: dict[str, Any]) -> PlayerState:
         speed_kmh=speed_kmh(v.get("mLocalVel") or s.get("mLocalVel")),
         rpm=_num(v.get("mEngineRPM")) or 0.0,
         rpm_max=_num(v.get("mEngineMaxRPM")) or 0.0,
+        gear_max=int(v["mMaxGears"]) if isinstance(v.get("mMaxGears"), int) else None,
+        limiter=bool(v.get("mSpeedLimiter")),
         abs_active=bool(v.get("mABSActive")),
         tc_active=bool(v.get("mTCActive")) if "mTCActive" in v else None,
         delta_best=_num(v.get("mDeltaBest")),
@@ -264,6 +266,8 @@ def to_race_state(snap: dict[str, Any]) -> RaceState:
         track_temp=_num(i.get("mTrackTemp")),
         wetness=_num(i.get("mAvgPathWetness")),
         rain=_num(i.get("mRaining")),
+        sky=_sky(i),
+        grip=_GRIP.get(i.get("mTrackGripLevel"), ""),
         # Wie TinyPedal: Gelb, wenn irgendein Sektor-Wert 1 ist
         sector_yellow=any(v == 1 for v in (i.get("mSectorFlag") or [])),
         cars=cars,
@@ -275,3 +279,21 @@ def to_race_state(snap: dict[str, Any]) -> RaceState:
         and "mInRealtime" in i
         and not (bool(i.get("mInRealtime")) or ignition > 0),
     )
+
+
+# LMU mTrackGripLevel: 0 grün, 1 wenig, 2 mittel, 3 viel, 4 voll Gummi (wie TinyPedal grip_level)
+_GRIP = {0: "gruen", 1: "niedrig", 2: "mittel", 3: "hoch", 4: "voll"}
+
+
+def _sky(i: dict[str, Any]) -> int | None:
+    """Himmel wie TinyPedal ``cloud_coverage``: mCloudCoverage 0–4, bei Regen 5–10."""
+    rain = _num(i.get("mRaining"))
+    if rain is not None and rain > 0:
+        for lim, k in ((0.10, 5), (0.15, 6), (0.20, 7), (0.40, 8), (0.60, 9)):
+            if rain <= lim:
+                return k
+        return 10
+    cov = i.get("mCloudCoverage")
+    if not isinstance(cov, int):
+        return None
+    return max(0, min(4, cov))

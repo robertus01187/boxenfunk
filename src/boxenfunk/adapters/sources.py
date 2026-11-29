@@ -51,6 +51,7 @@ class LmuLiveSource:
         v = t.mLocalVel
         pl.speed_kmh = speed_kmh({"x": v.x, "y": v.y, "z": v.z})
         pl.rpm = float(t.mEngineRPM)
+        pl.limiter = bool(t.mSpeedLimiter)
         pl.abs_active = bool(t.mABSActive)
         pl.tc_active = bool(t.mTCActive)
         pl.delta_best = float(t.mDeltaBest)

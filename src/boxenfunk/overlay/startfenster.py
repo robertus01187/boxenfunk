@@ -67,6 +67,8 @@ WIDGET_INFO = {
     "spritrechner": "Verbrauch, BOX-Menge",
     "flaggen": "Gelb, Blau, FCY, Box",
     "reifen": "Temperatur, Abnutzung, Druck",
+    "wetter": "Himmel, Temperaturen, Wind, Grip",
+    "sektoren": "Sektorzeiten gegen die beste Runde",
 }
 
 START_STYLE = """
@@ -198,6 +200,8 @@ class WidgetThumb(QWidget):
                 pcol = QColor("#111")
             elif style_mod.current.pos == "class":
                 pcol = cc
+            elif style_mod.current.pos == "strip":
+                p.fillRect(QRectF(x0, y, 16, 15), QColor(255, 255, 255, 30))
             elif me:
                 p.fillRect(QRectF(x0, y, 3, 15), base.ME_BAR)
             self._txt(p, x0, y, 14, 15, pos, pcol, align=Qt.AlignmentFlag.AlignRight)

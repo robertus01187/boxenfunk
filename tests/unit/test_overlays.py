@@ -55,7 +55,8 @@ def test_controller_runs_and_saves_positions(qtbot, tmp_path: Path):
     for _ in range(5):
         ctl.tick()
     assert ctl.has_data
-    assert all(o.isVisible() for o in ctl.overlays)
+    # Neue Widgets (Wetter, Sektoren) sind erst aus, bis man sie einschaltet
+    assert all(o.isVisible() == o.default_on for o in ctl.overlays)
     ctl.overlays[0].move(123, 45)
     ctl._toggle("delta", False)
     assert not ctl.overlays[2].isVisible()
