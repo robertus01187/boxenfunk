@@ -956,17 +956,18 @@ class SettingsDialog(QDialog):
             if any(isinstance(p, tuple) and p[0].kind == "color" for p in pairs):
                 ncol = max(1, min(3, ncol))
             items = [_lab(p, "sub") if isinstance(p, str) else p for p in pairs]
-            gw = QWidget()
             while True:
                 grid = self._place(items, ncol)
-                gw.setLayout(grid)
-                # Zu breit fürs Fenster (lange Texte)? Dann eine Spalte weniger
+                # Zu breit fürs Fenster (lange Texte, größere Schrift unter Windows)? Dann eine
+                # Spalte weniger. Gemessen wird, bevor die Anordnung an ein Fenster kommt.
                 if ncol == 1 or grid.sizeHint().width() <= 1150:
                     break
                 while grid.count():
                     grid.takeAt(0)
-                QWidget().setLayout(grid)  # alte Anordnung entsorgen
+                grid.deleteLater()
                 ncol -= 1
+            gw = QWidget()
+            gw.setLayout(grid)
             widgets.append(gw)
         for opt in orders:
             w = self._make(opt)
