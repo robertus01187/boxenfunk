@@ -2,6 +2,15 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [0.8.4] – 2026-11-29
+### Geändert
+- Sprit-Rechner passt jetzt optisch zu den anderen Widgets und folgt den drei Styles:
+  Hintergrund und Zeilen in den Farben des Styles (wie VE & Sprit und Standings), Tankbalken
+  orange wie „Sprit“ im Widget VE & Sprit, Zahlen und Einheiten in derselben Art. Zeilen-
+  Kennzeichen wie die Klassen-Köpfe der Standings: design_1 kleines Quadrat, design_2 Name in
+  Farbe, design_3 Streifen. Die Farbe für „Nachtanken“ kommt aus dem Style, solange in den
+  Einstellungen keine eigene gewählt ist.
+
 ## [0.8.3] – 2026-11-29
 ### Hinzugefügt
 - iRacing: Die Overlays laufen jetzt auch mit iRacing (Spiel wird automatisch erkannt, auch

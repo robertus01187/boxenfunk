@@ -2,7 +2,7 @@
 
 > Einzige Wahrheitsquelle zwischen Threads. Am Ende jedes Threads aktualisieren.
 
-**Stand:** 2026-11-28 · **Version:** 0.8.3 (iRacing-Overlays, Einstellfenster nach Entwurf je Spiel und Situation) · **Letzter Thread:** Widget-Einstellungen LMU
+**Stand:** 2026-11-28 · **Version:** 0.8.4 (iRacing-Overlays, Einstellfenster nach Entwurf je Spiel und Situation) · **Letzter Thread:** Widget-Einstellungen LMU
 
 ## Erledigt
 - T0 (abgenommen: exe startet beim Nutzer, Fenster erscheint): Repo-Gerüst, `pyproject.toml`, Ordnerstruktur, leere Qt-App (Statusfenster, `--version`,
