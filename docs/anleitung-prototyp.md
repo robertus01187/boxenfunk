@@ -76,13 +76,17 @@ Spiels vergleichen. Siehst du etwas Falsches, merk dir grob die Uhrzeit oder mac
   Abstand zur Klassenspitze (GAP), zum Auto davor (INT), letzte Runde (lila Strich = schnellste der
   Klasse, grün = eigene Bestzeit), Reifen, VE in %, Box-Status (BOX = Stopp angefordert, PIT = in der
   Box, sonst Runden seit dem letzten Stopp), Anzahl Stopps, Trend: Rundenzeit-Unterschied der letzten
-  3 Runden zu dir (grün = du warst schneller, nur deine Klasse).
+  3 Runden zu dir (grün = du warst schneller, nur deine Klasse). Mit „Live-Positionen“ tauschen die
+  Plätze im Rennen sofort, wenn ein Auto auf der Strecke vorbei ist.
 - **Relative:** die 3 Autos vor und hinter dir auf der Strecke, Abstand in Sekunden. Rot = liegt
   Runden vor dir, blau = liegt Runden hinter dir (überrundet), weiß = gleiche Runde.
-- **Delta:** Abstand zu deiner Bestzeit in dieser Session, Pfeil = gewinnst/verlierst du gerade,
-  darunter die geschätzte Rundenzeit.
+- **Delta:** Abstand zu deiner Vergleichsrunde (eigene Bestzeit, letzte Runde, Stint, Beste im Feld
+  oder optimale Runde aus deinen besten Sektoren), Pfeil = gewinnst/verlierst du gerade, drei Striche
+  = Sektoren der laufenden Runde (grün schneller, rot langsamer), darunter die geschätzte Rundenzeit.
 - **Inputs:** Gas (grün) und Bremse (rot, gelb wenn ABS eingreift) der letzten 8 Sekunden, Balken,
-  Gang, Tempo, Lenkrad. Leisten links: ABS (gelb) und TC (blau) leuchten, wenn sie eingreifen.
+  Gang, Tempo, Lenkrad. LED-Leisten links (linke Räder) und rechts (rechte Räder), oben vorne,
+  unten hinten: rot = Rad blockiert, lila = Rad dreht durch (nur LMU). ABS lässt alle LEDs gelb
+  flackern, TC blau.
 - **VE & Sprit:** Stand und Restrunden (Durchschnitt der letzten 5 sauberen Runden), der knappere
   Wert gelb markiert. Kasten „+1 Runde“: wie viel du pro Runde verbrauchen darfst, um eine Runde
   länger zu fahren, und wie viel du dafür sparen musst.

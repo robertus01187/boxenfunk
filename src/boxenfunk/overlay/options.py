@@ -63,8 +63,19 @@ def common_look(tab: str = "Hintergrund", bright: bool = True) -> tuple[Opt, ...
                 ("Exo2", "Exo 2"),
                 ("Roboto", "Roboto"),
                 ("Inter", "Inter"),
+                ("Rajdhani", "Rajdhani"),
+                ("Titillium", "Titillium"),
+                ("Barlow", "Barlow Cond."),
             ),
             hint="Schrift nur für dieses Widget. „Wie im Style“ nimmt die Schrift des Styles.",
+        ),
+        Opt(
+            "schmal",
+            "Schmal",
+            "bool",
+            False,
+            tab,
+            hint="Buchstaben etwas enger zusammen, damit lange Namen besser passen.",
         ),
         Opt(
             "deckkraft",
@@ -161,6 +172,13 @@ GAME_ONLY: dict[tuple[str, str], dict[str | None, str]] = {
     ("inputs", "tc_markieren"): {None: "lmu"},
     ("inputs", "tc_farbe"): {None: "lmu"},
     ("inputs", "led_tc"): {None: "lmu"},
+    ("inputs", "led_tc_an"): {None: "lmu"},
+    ("inputs", "lock_vorne"): {None: "lmu"},
+    ("inputs", "lock_hinten"): {None: "lmu"},
+    ("inputs", "lock_farbe"): {None: "lmu"},
+    ("inputs", "spin"): {None: "lmu"},
+    ("inputs", "spin_farbe"): {None: "lmu"},
+    ("inputs", "schlupf"): {None: "lmu"},
     ("flaggen", "flaggen"): {"pit": "lmu"},
 }
 GAME_NAMES = {"lmu": "LMU", "iracing": "iRacing"}

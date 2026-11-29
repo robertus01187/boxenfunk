@@ -176,6 +176,7 @@ class DemoRace:
                     is_player=player,
                     speed=0.0 if in_pit and pit_state == PitState.STEHT else L / c["base"],
                     blue_flag=player and (t % 40) < 12,
+                    sector=1 + min(2, int(frac * 3)) if self.lmu else None,
                 )
             )
         # Gelb: in manchen Momenten steht ein Auto 250 m vor dir
@@ -216,6 +217,13 @@ class DemoRace:
         steer = math.sin(frac * 9 * 2 * math.pi + 0.6) * 0.35 if ph < 0.4 else 0.03
         speed = 120 + 150 * throttle * (1 - brake)
         me = self.cars[PLAYER]
+        # Raddrehzahl (nur LMU): kurz blockiert beim harten Bremsen, Durchdrehen beim Gasgeben
+        rot = -(speed / 3.6) / 0.34
+        wheels = [rot] * 4
+        if 0.25 < brake < 0.55:
+            wheels[0] = rot * 0.3
+        if 0.35 < throttle < 0.55:
+            wheels[3] = rot * 1.35
         temps = []
         for k in range(4):
             base = 84 + (6 if k < 2 else 0) + 4 * math.sin(t / 9 + k)
@@ -249,4 +257,5 @@ class DemoRace:
             oil_temp=104.0,
             brake_bias=54.0,
             input_time=t,
+            wheel_rot=wheels if self.lmu else None,
         )

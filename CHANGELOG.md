@@ -2,6 +2,29 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [0.8.5] – 2026-11-29
+### Hinzugefügt
+- Schriften Rajdhani, Titillium und Barlow Cond. für jedes Widget wählbar, dazu „Schmal“
+  (Buchstaben enger zusammen), wie im Standings-Muster.
+- Flaggen: Im Einstellfenster unter der Vorschau „Simulation“ mit einem Knopf je Flagge zum An- und
+  Ausschalten und „▶ Ablauf“, der eine Runde mit Grün, Gelb, Blau, Box, letzter Runde und Ziel
+  durchspielt.
+- Standings: „Live-Positionen“ (Reiter Allgemein). Im Rennen tauschen zwei Autos sofort, wenn das
+  hintere auf der Strecke vorbei ist, statt erst am nächsten Messpunkt des Spiels.
+- Delta: Vergleich mit „Beste im Feld“ (schnellste Runde deiner Klasse, seit Boxenfunk läuft) und
+  „Optimale Runde“ (deine besten Sektoren zusammengesetzt, wie TinyPedal). Neu „Sektoren“: drei
+  Striche zeigen, in welchem Sektor der laufenden Runde du schneller (grün) oder langsamer (rot)
+  warst. Sektorgrenzen kommen in LMU vom Spiel, in iRacing sind es Drittel der Strecke.
+- Inputs: LED-Leisten wie im Entwurf links (linke Räder) und rechts (rechte Räder), oben vorne,
+  unten hinten. Rot = Rad blockiert, lila = Rad dreht durch (Rechenweg wie TinyPedal, aus der
+  Raddrehzahl), mit Empfindlichkeit, jede Anzeige einzeln abschaltbar. ABS lässt alle LEDs gelb
+  flackern, TC blau. Nur LMU: iRacing meldet keine Raddrehzahlen.
+- LMU-Recorder nimmt die Raddrehzahl des eigenen Autos mit auf.
+### Behoben
+- iRacing: Delta sprang nach der Ziellinie für einige Sekunden auf große Werte, weil iRacing die
+  Runde etwas früher weiterzählt, als die Rundenzeit neu beginnt.
+- Einstellfenster: Reiter mit vielen Einstellungen werden nicht mehr rechts abgeschnitten.
+
 ## [0.8.4] – 2026-11-29
 ### Geändert
 - Sprit-Rechner passt jetzt optisch zu den anderen Widgets und folgt den drei Styles:

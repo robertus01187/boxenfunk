@@ -264,7 +264,10 @@ def test_chip_board_drag_and_drop(qtbot, tmp_path: Path):
     solo.show()
     qtbot.waitExposed(solo)
     first = solo.act.chips()[0]
-    qtbot.waitUntil(lambda: first.geometry().width() > 10)
+    # Warten, bis die Reihe angeordnet ist. Nicht auf eine Mindestbreite: Unter Windows ohne
+    # Bildschirm (CI) nimmt Qt eine der mitgelieferten schmalen Schriften, „VE“ ist dann nur
+    # 10 Punkte breit.
+    qtbot.waitUntil(lambda: first.geometry().width() > 2)
     last_key = solo.value()[-1]
     mime = QMimeData()
     mime.setData(CHIP_MIME, last_key.encode())

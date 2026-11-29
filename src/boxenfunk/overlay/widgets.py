@@ -23,10 +23,11 @@ from PySide6.QtGui import (
 )
 from PySide6.QtSvg import QSvgRenderer
 
-from boxenfunk.core.delta import DeltaTrace
+from boxenfunk.core.delta import SMOOTH, DeltaTrace, FieldBest
 from boxenfunk.core.flags import Flag, FlagState
 from boxenfunk.core.heatmap import COMPOUND_COLOR, COMPOUND_SYMBOL, brake_color, tyre_color
 from boxenfunk.core.views import energy_view, fuel_calc_view, race_laps_left, standings_blocks
+from boxenfunk.core.wheels import WheelSlip
 from boxenfunk.model.race_state import CarState, PitState, SessionKind
 from boxenfunk.overlay import style
 from boxenfunk.overlay.anim import RowAnimator, y_at
@@ -423,6 +424,14 @@ class StandingsOverlay(Overlay):
             "choice",
             "alle",
             choices=(("alle", "Alle Klassen"), ("meine", "Nur meine Klasse")),
+        ),
+        Opt(
+            "live",
+            "Live-Positionen",
+            "bool",
+            False,
+            hint="Im Rennen Plätze sofort tauschen, sobald ein Auto auf der Strecke vorbei ist, "
+            "statt erst am nächsten Messpunkt des Spiels.",
         ),
         Opt("kopf", "Kopfzeile zeigen", "bool", True),
         Opt(
@@ -852,6 +861,7 @@ class StandingsOverlay(Overlay):
             around=self.opt("um_mich"),
             other_top=self.opt("andere_top"),
             only_my_class=self.only_my_class,
+            live=bool(self.opt("live")),
         )
 
     @property
@@ -1556,9 +1566,12 @@ class DeltaOverlay(Overlay):
                 ("best", "Eigene Bestzeit"),
                 ("last", "Letzte Runde"),
                 ("stint", "Bestzeit im Stint"),
+                ("field", "Beste im Feld"),
+                ("optimal", "Optimale Runde"),
             ),
-            hint="Eigene Bestzeit: Wert vom Spiel. Letzte Runde und Stint: Boxenfunk zeichnet deine Runden "
-            "auf wie TinyPedal (erst ab der zweiten sauberen Runde).",
+            hint="Eigene Bestzeit: Wert vom Spiel. Die anderen zeichnet Boxenfunk auf wie TinyPedal "
+            "(erst ab der zweiten sauberen Runde). Beste im Feld: schnellste Runde deiner Klasse, "
+            "seit Boxenfunk läuft. Optimale Runde: deine besten Sektoren zusammengesetzt.",
         ),
         Opt(
             "skala",
@@ -1578,6 +1591,15 @@ class DeltaOverlay(Overlay):
         Opt("pfeil", "Trendpfeil", "bool", True, "Inhalt"),
         Opt("balken", "Balken", "bool", True, "Inhalt"),
         Opt("vergleichszeit", "Vergleichszeit", "bool", True, "Inhalt"),
+        Opt(
+            "sektoren",
+            "Sektoren",
+            "bool",
+            True,
+            "Inhalt",
+            hint="Drei kleine Striche: in welchem Sektor der laufenden Runde du schneller (grün) "
+            "oder langsamer (rot) warst als die Vergleichsrunde.",
+        ),
         Opt("schaetzung", "Geschätzte Rundenzeit", "bool", True, "Inhalt"),
         Opt(
             "schaetzung_gross",
@@ -1609,6 +1631,8 @@ class DeltaOverlay(Overlay):
     def __init__(self, scale: float = 1.0) -> None:
         self._hist: deque[float] = deque(maxlen=30)
         self.trace = DeltaTrace()
+        self.field = FieldBest()
+        self._field_delta: float | None = None
         super().__init__(scale)
 
     def preferred_size(self) -> tuple[float, float]:
@@ -1625,8 +1649,10 @@ class DeltaOverlay(Overlay):
         mode = self.opt("vergleich")
         if mode == "last":
             return self.trace.delta["last"], me.last_lap if me else None
-        if mode == "stint":
-            return self.trace.delta["stint"], self.trace.stint_best_time
+        if mode == "field":
+            return self._field_delta, self.field.time
+        if mode in ("stint", "optimal"):
+            return self.trace.delta[mode], self.trace.ref(mode)[1]
         return (pl.delta_best if pl else None), (me.best_lap if me else None)
 
     def on_data(self) -> None:
@@ -1634,6 +1660,18 @@ class DeltaOverlay(Overlay):
         p = st.player if st else None
         me = st.player_car() if st else None
         if p is not None and me is not None:
+            self.trace.track_length = st.track_length
+            self.trace.note_sector(me.sector, me.lap_dist)
+            if self.opt("vergleich") == "field":
+                self.field.update(st)
+                self.trace.set_field(self.field.trace, self.field.time)
+                # Gleiche Zeitbasis wie die Feld-Runden (in iRacing beginnt die Rundenzeit
+                # des Spiels etwas nach dem Rundenzähler)
+                d = self.field.delta_for(me.car_id)
+                old = self._field_delta
+                self._field_delta = (
+                    None if d is None else d if old is None else old + SMOOTH * (d - old)
+                )
             self.trace.update(
                 me.laps,
                 me.lap_dist,
@@ -1704,14 +1742,28 @@ class DeltaOverlay(Overlay):
                 length = frac * bw / 2 if self.opt("richtung") == "links" else -frac * bw / 2
                 p.fillRect(QRectF(mid, by, length, bh).normalized(), fast_c if d < 0 else slow_c)
             p.fillRect(QRectF(mid - 1 * s, by - 3 * s, 2 * s, bh + 6 * s), WHITE)
+        if self.opt("sektoren"):
+            mode = self.opt("vergleich")
+            if mode == "field":
+                secs = self.trace.sectors("field", self.field.own(st.player_id))
+            else:
+                secs = self.trace.sectors("session" if mode == "best" else mode)
+            sx, sy, sg = 12 * s, 60 * s, 4 * s
+            sw = (w - 24 * s - 2 * sg) / 3
+            for k, v in enumerate(secs):
+                c = QColor(255, 255, 255, 40) if v is None else (fast_c if v < 0 else slow_c)
+                p.fillRect(QRectF(sx + k * (sw + sg), sy, sw, 3 * s), c)
         if h < 80 * s:
             return
         if self.opt("vergleichszeit"):
-            label = {"last": "Letzte", "stint": "Stint-Bestzeit"}.get(
-                self.opt("vergleich"), "Bestzeit"
-            )
+            label = {
+                "last": "Letzte",
+                "stint": "Stint-Bestzeit",
+                "field": "Feld-Beste",
+                "optimal": "Optimal",
+            }.get(self.opt("vergleich"), "Bestzeit")
             p.setFont(ov_font(12 * s))
-            text(p, 12 * s, 62 * s, w, 18 * s, f"{label} {fmt_lap(best)}", WHITE)
+            text(p, 12 * s, 64 * s, w, 17 * s, f"{label} {fmt_lap(best)}", WHITE)
         if h < 108 * s or not self.opt("schaetzung"):
             return
         p.setPen(QPen(QColor(255, 255, 255, 40), 1))
@@ -1835,7 +1887,8 @@ class InputsOverlay(Overlay):
             "bool",
             True,
             "LEDs",
-            hint="Links neben dem Graphen: ABS und TC.",
+            hint="Links und rechts neben dem Graphen: links = linke Räder, rechts = rechte Räder, "
+            "oben = vorne, unten = hinten. ABS und TC lassen alle LEDs flackern.",
         ),
         Opt(
             "led_form",
@@ -1862,14 +1915,73 @@ class InputsOverlay(Overlay):
             "LEDs",
             (("leicht", "leicht sichtbar"), ("unsichtbar", "unsichtbar")),
         ),
-        Opt("led_abs", "ABS", "color", None, "LEDs", hint="Leer = Farbe des Styles (gelb)."),
-        Opt("led_tc", "TC", "color", None, "LEDs", hint="Leer = Farbe des Styles (blau)."),
+        Opt(
+            "lock_vorne",
+            "Blockieren vorne",
+            "bool",
+            True,
+            "LEDs",
+            hint="Vorderrad blockiert: obere LEDs auf der Seite des Rades.",
+        ),
+        Opt(
+            "lock_hinten",
+            "Blockieren hinten",
+            "bool",
+            True,
+            "LEDs",
+            hint="Hinterrad blockiert: untere LEDs auf der Seite des Rades.",
+        ),
+        Opt("lock_farbe", "Farbe Blockieren", "color", "#ff3b30", "LEDs"),
+        Opt(
+            "spin",
+            "Durchdrehen",
+            "bool",
+            True,
+            "LEDs",
+            hint="Rad dreht durch: LEDs dieses Rades (oben = vorne, unten = hinten).",
+        ),
+        Opt("spin_farbe", "Farbe Durchdrehen", "color", "#c86bff", "LEDs"),
+        Opt(
+            "schlupf",
+            "Empfindlichkeit",
+            "slider",
+            15,
+            "LEDs",
+            lo=5,
+            hi=40,
+            suffix=" % Schlupf",
+            hint="Ab wie viel Prozent Schlupf eine LED leuchtet, damit nicht jeder kleine "
+            "Rutscher aufleuchtet.",
+        ),
+        Opt("led_abs_an", "ABS", "bool", True, "LEDs"),
+        Opt(
+            "led_abs",
+            "ABS-Farbe",
+            "color",
+            None,
+            "LEDs",
+            hint="Leer = Farbe des Styles (gelb).",
+        ),
+        Opt("led_tc_an", "TC", "bool", True, "LEDs"),
+        Opt(
+            "led_tc",
+            "TC-Farbe",
+            "color",
+            None,
+            "LEDs",
+            hint="Leer = Farbe des Styles (blau).",
+        ),
         *common_look(),
         Opt("gitter", "Gitterlinien", "bool", True, "Hintergrund"),
     )
 
+    LED_HOLD = 0.15  # s: so lange leuchtet Blockieren/Durchdrehen nach (sonst kaum sichtbar)
+
     def __init__(self, scale: float = 1.0) -> None:
         self._hist: deque[tuple] = deque()
+        self.slip = WheelSlip()
+        self._lock_until = [0.0] * 4
+        self._spin_until = [0.0] * 4
         super().__init__(scale)
 
     @property
@@ -1908,20 +2020,62 @@ class InputsOverlay(Overlay):
             )
         while self._hist and self._hist[0][0] < t - self.window_s:
             self._hist.popleft()
+        # Blockieren / Durchdrehen (nur LMU liefert Raddrehzahlen), wie TinyPedal nur beim
+        # Bremsen bzw. Gasgeben
+        self.slip.update(pl.wheel_rot, pl.speed_kmh / 3.6, t)
+        thr = (self.opt("schlupf") or 15) / 100
+        lock = self.slip.locked(thr) if pl.brake > 0.02 else [False] * 4
+        spin = self.slip.spinning(thr) if pl.throttle > 0.02 else [False] * 4
+        for i in range(4):
+            if lock[i]:
+                self._lock_until[i] = t + self.LED_HOLD
+            if spin[i]:
+                self._spin_until[i] = t + self.LED_HOLD
 
-    def _leds(self, p: QPainter, x: float, y: float, w: float, h: float, on: bool, col: QColor):
+    def led_colors(self, side: int, n: int, now: float, flicker: bool) -> list[QColor | None]:
+        """Farbe jeder LED einer Leiste (side 0 = links, 1 = rechts; oben vorne, unten hinten)."""
+        pl = self.state.player if self.state else None
+        cols: list[QColor | None] = [None] * n
+        if pl is None:
+            return cols
+        if flicker:
+            if self.opt("led_abs_an") and pl.abs_active:
+                cols = [self.col("led_abs", YELLOW)] * n
+            if self.opt("led_tc_an") and pl.tc_active:
+                cols = [self.col("led_tc", VE_BLUE)] * n
+        half = n // 2
+        t = self._hist[-1][0] if self._hist else now
+        for wheel in (side, side + 2):  # VL/VR, dann HL/HR
+            front = wheel < 2
+            rng = range(0, half) if front else range(half, n)
+            c = None
+            if self._spin_until[wheel] > t and self.opt("spin"):
+                c = self.col("spin_farbe", QColor("#c86bff"))
+            if self._lock_until[wheel] > t and self.opt("lock_vorne" if front else "lock_hinten"):
+                c = self.col("lock_farbe", QColor("#ff3b30"))
+            if c is not None:
+                for i in rng:
+                    cols[i] = c
+        return cols
+
+    def _leds(self, p: QPainter, x: float, y: float, w: float, h: float, cols: list):
         off = QColor(255, 255, 255, 25) if self.opt("led_aus") == "leicht" else None
         form = self.opt("led_form")
+        n = len(cols)
         if form == "leiste":
-            if on or off is not None:
-                p.fillRect(QRectF(x, y, w, h), col if on else off)
+            # Zwei Abschnitte: oben vorne, unten hinten
+            gap = 3 * self.scale
+            hh = (h - gap) / 2
+            for k in range(2):
+                c = cols[0 if k == 0 else n - 1] or off
+                if c is not None:
+                    p.fillRect(QRectF(x, y + k * (hh + gap), w, hh), c)
             return
-        n = int(self.opt("led_anzahl") or 6)
         step = h / n
         d = min(w, step * 0.78)
         p.setPen(Qt.PenStyle.NoPen)
         for i in range(n):
-            c = col if on else off
+            c = cols[i] or off
             if c is None:
                 continue
             p.setBrush(c)
@@ -1944,15 +2098,19 @@ class InputsOverlay(Overlay):
         thr_c = self.col("farbe_gas", THROTTLE)
         brk_c = self.col("farbe_bremse", BRAKE)
         abs_c = self.col("abs_farbe", YELLOW)
-        # LED-Leisten: ABS gelb, TC blau
+        # LED-Leisten links (linke Räder) und rechts (rechte Räder), wie im Entwurf
         gx = 10 * s
         if self.opt("leds"):
+            import time
+
             led_w = 6 * s if self.opt("led_form") == "leiste" else 8 * s
-            for i, on in enumerate((pl.abs_active, bool(pl.tc_active))):
-                col = self.col("led_abs", YELLOW) if i == 0 else self.col("led_tc", VE_BLUE)
-                lx = 6 * s + i * (led_w + 2 * s)
-                self._leds(p, lx, 10 * s, led_w, h - 20 * s, on, col)
-            gx = 6 * s + 2 * led_w + 2 * s + 8 * s
+            n = int(self.opt("led_anzahl") or 6)
+            now = time.monotonic()
+            flicker = int(now / 0.07) % 2 == 0
+            for side, lx in ((0, 6 * s), (1, w - 6 * s - led_w)):
+                self._leds(p, lx, 10 * s, led_w, h - 20 * s, self.led_colors(side, n, now, flicker))
+            gx = 6 * s + led_w + 8 * s
+            w -= led_w + 10 * s  # rechts Platz für die zweite Leiste
         # Rechts: Balken, Gang/Tempo, Lenkrad (nur was eingeschaltet ist)
         wheel = self.opt("lenkrad") and pl.steering is not None and h >= 100 * s
         right = (44 * s if self.opt("balken") else 0) + (
@@ -2759,6 +2917,29 @@ FLAG_KINDS = (
     ("gruen", "Grün", "Strecke frei (nach dem Start und nach Gelb)"),
 )
 FADE = {"aus": 0.0, "schnell": 0.15, "weich": 0.45}
+# Beispiel-Kacheln für die Simulation im Einstellfenster (eine je Flagge)
+SIM_FLAGS = {
+    "ziel": Flag("ziel", "ZIEL", "P3 im Ziel"),
+    "weiss": Flag("weiss", "LETZTE RUNDE", ""),
+    "fcy": Flag("fcy", "FULL COURSE YELLOW", "Safety Car"),
+    "gelb": Flag("gelb", "GELB", "▲ 230 m"),
+    "blau": Flag("blau", "BLAU", "HYPERCAR  ▼ 1.4 s"),
+    "sprit": Flag("sprit", "VE KNAPP", "1.6 Runden"),
+    "pit": Flag("pit", "BOX", "Stopp angefordert"),
+    "gruen": Flag("gruen", "GRÜN", "Strecke frei"),
+}
+# „▶ Ablauf“: eine Runde mit Gelb, Blau, Box und Zieleinlauf (je Schritt: Flaggen, Dauer in s)
+SIM_SEQUENCE = (
+    ({"gruen"}, 2.0),
+    (set(), 1.0),
+    ({"gelb"}, 2.5),
+    ({"gruen"}, 1.5),
+    ({"blau"}, 2.0),
+    ({"blau", "pit"}, 2.0),
+    ({"pit"}, 1.5),
+    ({"weiss"}, 2.0),
+    ({"ziel"}, 3.0),
+)
 
 
 class FlagsOverlay(Overlay):
@@ -2879,8 +3060,12 @@ class FlagsOverlay(Overlay):
         self.flags = flags
 
     show_samples = False  # Vorschau im Einstellfenster: immer Beispiel-Kacheln zeigen
+    sim: set[str] | None = None  # Simulation im Einstellfenster: genau diese Flaggen zeigen
 
     def _shown(self) -> list[Flag]:
+        if self.sim is not None:
+            order = list(self.opt("flaggen") or ())
+            return [SIM_FLAGS[k] for k in order if k in self.sim and k in SIM_FLAGS]
         # Im Verschiebe-Modus Beispiel-Kacheln, damit man Platz und Größe sieht
         if self.flags:
             return self.flags

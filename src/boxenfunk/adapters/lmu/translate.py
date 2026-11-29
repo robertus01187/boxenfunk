@@ -152,6 +152,8 @@ def _car(cid: str, c: dict[str, Any]) -> CarState:
         is_player=bool(s.get("mIsPlayer")),
         speed=speed_kmh(s.get("mLocalVel")) / 3.6,
         blue_flag=s.get("mFlag") == 6,
+        # LMU mSector: 1 = Sektor 1, 2 = Sektor 2, 0 = Sektor 3 (wie rFactor 2)
+        sector={1: 1, 2: 2, 0: 3}.get(s.get("mSector")) if "mSector" in s else None,
     )
 
 
@@ -212,6 +214,11 @@ def _player(c: dict[str, Any]) -> PlayerState:
         input_time=now,
         gap_car_ahead=_num(v.get("mTimeGapCarAhead")),
         gap_car_behind=_num(v.get("mTimeGapCarBehind")),
+        wheel_rot=(
+            [_num(w.get("mRotation")) or 0.0 for w in wheels]
+            if len(wheels) == 4 and all("mRotation" in w for w in wheels)
+            else None
+        ),
     )
 
 
