@@ -54,6 +54,7 @@ class LmuLiveSource:
         pl.abs_active = bool(t.mABSActive)
         pl.tc_active = bool(t.mTCActive)
         pl.delta_best = float(t.mDeltaBest)
+        pl.wheel_rot = [float(w.mRotation) for w in t.mWheels]
         return True
 
     def poll(self) -> RaceState | None:

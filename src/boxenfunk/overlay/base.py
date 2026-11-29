@@ -24,10 +24,33 @@ FONT_FILES = {
     "Exo2": ("Exo2.ttf", "Exo2-Italic.ttf"),
     "Roboto": ("Roboto-400.ttf", "Roboto-500.ttf", "Roboto-700.ttf", "Roboto-900.ttf"),
     "Inter": ("Inter-400.ttf", "Inter-600.ttf", "Inter-700.ttf", "Inter-800.ttf"),
+    # Weitere Schriften aus den Entwürfen (Standings-Muster: Exo 2, Rajdhani, Titillium, Barlow Cond.)
+    "Rajdhani": (
+        "Rajdhani-Regular.ttf",
+        "Rajdhani-Medium.ttf",
+        "Rajdhani-SemiBold.ttf",
+        "Rajdhani-Bold.ttf",
+    ),
+    "Titillium": (
+        "TitilliumWeb-Regular.ttf",
+        "TitilliumWeb-SemiBold.ttf",
+        "TitilliumWeb-SemiBoldItalic.ttf",
+        "TitilliumWeb-Bold.ttf",
+        "TitilliumWeb-Black.ttf",
+    ),
+    "Barlow": (
+        "BarlowCondensed-Regular.ttf",
+        "BarlowCondensed-Medium.ttf",
+        "BarlowCondensed-SemiBold.ttf",
+        "BarlowCondensed-SemiBoldItalic.ttf",
+        "BarlowCondensed-Bold.ttf",
+        "BarlowCondensed-ExtraBold.ttf",
+    ),
 }
 _families: dict[str, str] = {}
 _font_style = "Exo2"
 _font_override: str | None = None  # Schrift eines einzelnen Widgets, nur während es zeichnet
+_font_narrow = False  # „Schmal“: Buchstaben enger zusammen (wie im Entwurf: -0,02 em)
 
 
 def _load_family(stem: str) -> str:
@@ -54,11 +77,14 @@ def font_family() -> str:
     return _load_family(_font_override or _font_style)
 
 
-def set_font_override(stem: str | None) -> str | None:
-    """Eigene Schrift eines Widgets setzen (None = Style). Gibt die vorige zurück."""
-    global _font_override
-    prev = _font_override
+def set_font_override(stem: str | None, narrow: bool = False) -> tuple[str | None, bool]:
+    """Eigene Schrift eines Widgets setzen (None = Style), dazu „Schmal“.
+
+    Gibt die vorigen Werte zurück (zum Zurücksetzen mit ``set_font_override(*prev)``)."""
+    global _font_override, _font_narrow
+    prev = (_font_override, _font_narrow)
     _font_override = stem if stem in FONT_FILES else None
+    _font_narrow = bool(narrow)
     return prev
 
 
@@ -68,6 +94,8 @@ def ov_font(px: float, weight: int = 600, italic: bool = False) -> QFont:
     f.setWeight(QFont.Weight(weight))
     f.setItalic(italic)
     f.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+    if _font_narrow:
+        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, -0.02 * f.pixelSize())
     return f
 
 
@@ -394,7 +422,7 @@ class Overlay(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        prev = set_font_override(self.opts.get("schrift"))
+        prev = set_font_override(self.opts.get("schrift"), bool(self.opts.get("schmal")))
         try:
             if self.state is not None and self.tracker is not None:
                 p.save()
@@ -404,7 +432,7 @@ class Overlay(QWidget):
             else:
                 self.paint_placeholder(p)
         finally:
-            set_font_override(prev)
+            set_font_override(*prev)
         if not self._locked:
             p.setPen(QPen(YELLOW, 2, Qt.PenStyle.DashLine))
             p.setBrush(Qt.BrushStyle.NoBrush)

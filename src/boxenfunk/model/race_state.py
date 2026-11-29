@@ -80,6 +80,9 @@ class CarState:
     is_player: bool = False
     speed: float = 0.0  # m/s (aus der Wertung, 5-mal pro Sekunde)
     blue_flag: bool = False  # Spiel zeigt diesem Auto Blau
+    sector: int | None = (
+        None  # Sektor 1–3, in dem das Auto gerade fährt (None = Spiel meldet keinen)
+    )
 
 
 @dataclass(slots=True)
@@ -117,6 +120,7 @@ class PlayerState:
     brake_bias: float | None = None  # Bremsbalance vorne in % (wie im Spiel, z. B. 54.0)
     gap_car_ahead: float | None = None  # vom Spiel: Sekunden zum Auto direkt vor mir (Strecke)
     gap_car_behind: float | None = None  # vom Spiel: Sekunden zum Auto direkt hinter mir
+    wheel_rot: list[float] | None = None  # Raddrehzahl VL, VR, HL, HR (rad/s, nur LMU)
     input_time: float | None = None  # Spielzeit des letzten Eingabe-Messpunkts
 
 

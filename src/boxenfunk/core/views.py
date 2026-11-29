@@ -6,10 +6,10 @@ Ohne Qt, damit es sich mit Aufnahmen testen lässt. Die Overlays zeichnen nur no
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from boxenfunk.core.tracker import SessionTracker
-from boxenfunk.model.race_state import CarState, PlayerState, RaceState, SessionKind
+from boxenfunk.model.race_state import CarState, Phase, PlayerState, RaceState, SessionKind
 
 
 @dataclass
@@ -61,6 +61,41 @@ def best_lap_gap(car: CarState, ref: CarState) -> str:
     return f"{d:.3f}" if d < 10 else f"{d:.1f}"
 
 
+def live_order(cars: list[CarState], track_length: float) -> list[CarState]:
+    """Klasse nach Lage auf der Strecke („Live-Positionen“, wie im Standings-Muster).
+
+    Das Spiel stellt die Plätze erst an Messpunkten um (LMU an Start/Ziel und den Sektoren).
+    Hier tauschen zwei Autos, die in der Wertung direkt hintereinander liegen, sofort, wenn das
+    hintere auf der Strecke schon vorbei ist (weniger als eine halbe Runde Unterschied).
+    Autos in der Garage oder stehend in der Box, im Ziel, ausgeschieden oder noch ohne erste Runde bleiben, wo das Spiel
+    sie einordnet. Die Klassenplätze werden neu gezählt (als Kopie, das Spiel-Ergebnis bleibt).
+    """
+    L = track_length or 0.0
+    if L <= 0:
+        return cars
+
+    def dist(c: CarState) -> float:
+        return c.laps + min(max(c.lap_dist, 0.0), L) / L
+
+    def movable(c: CarState) -> bool:
+        parked = c.in_garage or (c.in_pits and c.speed < 1.0)
+        return c.laps >= 1 and not (c.finished or c.dnf or parked)
+
+    out = list(cars)
+    for _ in range(len(out)):
+        swapped = False
+        for i in range(1, len(out)):
+            a, b = out[i - 1], out[i]
+            if movable(a) and movable(b) and 0 < dist(b) - dist(a) < 0.5:
+                out[i - 1], out[i] = b, a
+                swapped = True
+        if not swapped:
+            break
+    return [
+        c if c.class_position == i else replace(c, class_position=i) for i, c in enumerate(out, 1)
+    ]
+
+
 def standings_blocks(
     st: RaceState,
     tr: SessionTracker,
@@ -68,11 +103,13 @@ def standings_blocks(
     around: int = 2,
     other_top: int = 3,
     only_my_class: bool = False,
+    live: bool = False,
 ) -> list[tuple[str, list[StandingsRow]]]:
     """Je Klasse ein Block: Spitze + Autos um mich (eigene Klasse) bzw. nur Spitze (andere).
 
     ``only_my_class``: nur den Block der eigenen Klasse. Im Rennen zählen Abstände auf der
-    Strecke, in Training und Quali der Rückstand der Bestzeit.
+    Strecke, in Training und Quali der Rückstand der Bestzeit. ``live``: im Rennen nach
+    der Lage auf der Strecke sortieren statt nach dem letzten Messpunkt (``live_order``).
     """
     me = st.player_car()
     race = st.session_kind == SessionKind.RENNEN
@@ -82,6 +119,8 @@ def standings_blocks(
         if only_my_class and me is not None and cls != me.car_class:
             continue
         cars = [c for c in st.cars if c.car_class == cls]
+        if live and race and st.phase in (Phase.GRUEN, Phase.GELB):
+            cars = live_order(cars, st.track_length)
         if me is not None and cls == me.car_class:
             idx = next(i for i, c in enumerate(cars) if c.car_id == me.car_id)
             keep = set(range(min(top, len(cars))))

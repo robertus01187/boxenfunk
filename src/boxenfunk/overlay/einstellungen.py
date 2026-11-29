@@ -701,7 +701,9 @@ NOTES = {
     "zeigt, ob du in diesem Moment Zeit gewinnst oder verlierst. Unten die geschätzte Rundenzeit "
     "(abwählbar unter „Inhalt“).",
     "inputs": "Die Bremslinie wird gelb, wenn ABS eingreift. „TC markieren“ gibt es nur in LMU. "
-    "Die LEDs zeigen die Drehzahl, ABS lässt sie gelb, TC blau aufleuchten.",
+    "LEDs: links = linke Räder, rechts = rechte Räder, oben = vorne, unten = hinten. Rot = Rad "
+    "blockiert, lila = Rad dreht durch. ABS lässt alle LEDs gelb flackern, TC blau. iRacing meldet "
+    "nur ABS, darum sind dort TC, Blockieren und Durchdrehen durchgestrichen.",
     "energie": "Die Zahl rechts sind die Runden, die du mit dem Rest noch fahren kannst. In LMU "
     "wird der knappere Wert (VE oder Sprit) markiert. +1 Runde: so viel darfst du pro Runde "
     "verbrauchen, um eine Runde länger zu fahren. iRacing kennt keine VE, dort wird nur mit Sprit "
@@ -868,6 +870,9 @@ class SettingsDialog(QDialog):
         il.addLayout(ph)
         self.preview = type(o)(1.0, o.logos) if hasattr(o, "logos") else type(o)(1.0)
         self.preview.show_samples = True  # Flaggen: Beispiel-Kacheln, auch wenn gerade keine gilt
+        self.sim_buttons: dict = {}
+        if o.key == "flaggen":
+            il.addLayout(self._sim_row())
         if hasattr(o, "col_widths"):
             self.preview.col_widths = o.col_widths  # gleiche Spaltenbreiten wie auf dem Bildschirm
         self.pane = HatchPane()
@@ -950,24 +955,18 @@ class SettingsDialog(QDialog):
             ncol = max(1, min(4, math.ceil(n / rows)))
             if any(isinstance(p, tuple) and p[0].kind == "color" for p in pairs):
                 ncol = max(1, min(3, ncol))
-            rows = math.ceil(n / ncol)
-            grid = QGridLayout()
-            grid.setHorizontalSpacing(14)
-            grid.setVerticalSpacing(8)
-            for i, p in enumerate(pairs):
-                col, row = divmod(i, rows)
-                c = col * 3
-                if isinstance(p, str):
-                    grid.addWidget(_lab(p, "sub"), row, c, 1, 2)
-                    continue
-                _opt, lb, w = p
-                grid.addWidget(lb, row, c)
-                grid.addWidget(w, row, c + 1, Qt.AlignmentFlag.AlignLeft)
-                if col < ncol - 1:
-                    grid.setColumnMinimumWidth(c + 2, 26)
-            grid.setColumnStretch(ncol * 3, 1)
+            items = [_lab(p, "sub") if isinstance(p, str) else p for p in pairs]
             gw = QWidget()
-            gw.setLayout(grid)
+            while True:
+                grid = self._place(items, ncol)
+                gw.setLayout(grid)
+                # Zu breit fürs Fenster (lange Texte)? Dann eine Spalte weniger
+                if ncol == 1 or grid.sizeHint().width() <= 1150:
+                    break
+                while grid.count():
+                    grid.takeAt(0)
+                QWidget().setLayout(grid)  # alte Anordnung entsorgen
+                ncol -= 1
             widgets.append(gw)
         for opt in orders:
             w = self._make(opt)
@@ -992,6 +991,27 @@ class SettingsDialog(QDialog):
                 hbl.addStretch(1)
                 widgets.append(hb)
         return self._group(name, widgets)
+
+    @staticmethod
+    def _place(items: list, ncol: int) -> QGridLayout:
+        """Beschriftung + Bedienelement spaltenweise von oben nach unten anordnen."""
+        rows = math.ceil(len(items) / ncol)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(8)
+        for i, p in enumerate(items):
+            col, row = divmod(i, rows)
+            c = col * 3
+            if isinstance(p, QLabel):
+                grid.addWidget(p, row, c, 1, 2)
+                continue
+            _opt, lb, w = p
+            grid.addWidget(lb, row, c)
+            grid.addWidget(w, row, c + 1, Qt.AlignmentFlag.AlignLeft)
+            if col < ncol - 1:
+                grid.setColumnMinimumWidth(c + 2, 26)
+        grid.setColumnStretch(ncol * 3, 1)
+        return grid
 
     def _make(self, opt: Opt) -> QWidget:
         if opt is SIZE_OPT:
@@ -1111,8 +1131,78 @@ class SettingsDialog(QDialog):
                         not g or g == self.game,
                         f"Gibt es nur in {GAME_NAMES.get(g or '', '')}",
                     )
+        for k, b in self.sim_buttons.items():
+            g = only_in(self.o.key, "flaggen", k)
+            ok = not g or g == self.game
+            f = b.font()
+            f.setStrikeOut(not ok)
+            b.setFont(f)
+            b.setEnabled(ok)
+            if not ok and b.isChecked():
+                self._sim_toggle(k, False)
 
     # -- Vorschau --
+
+    def _sim_row(self) -> QHBoxLayout:
+        """Flaggen zum Ausprobieren an- und ausschalten, „▶ Ablauf“ spielt eine Runde durch
+        (wie „Simulation“ im Entwurf design/flaggen-einstellungen.html)."""
+        from boxenfunk.overlay.widgets import FLAG_KINDS, SIM_SEQUENCE
+
+        self.preview.sim = {"gelb", "blau", "pit"}
+        self._seq = list(SIM_SEQUENCE)
+        self._seq_i = -1
+        self.seq_timer = QTimer(self)
+        self.seq_timer.setSingleShot(True)
+        self.seq_timer.timeout.connect(self._seq_next)
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        row.addWidget(_lab("Simulation:", "note"))
+        for k, name, why in FLAG_KINDS:
+            b = QPushButton(name)
+            b.setObjectName("segb")
+            b.setProperty("pos", "only")
+            b.setCheckable(True)
+            b.setChecked(k in self.preview.sim)
+            b.setToolTip(why)
+            b.clicked.connect(lambda on, kk=k: self._sim_toggle(kk, on))
+            row.addWidget(b)
+            self.sim_buttons[k] = b
+        self.seq_btn = QPushButton("▶ Ablauf")
+        self.seq_btn.setObjectName("segb")
+        self.seq_btn.setProperty("pos", "only")
+        self.seq_btn.setToolTip("Eine Runde mit Grün, Gelb, Blau, Box, letzter Runde und Ziel")
+        self.seq_btn.clicked.connect(self._seq_start)
+        row.addSpacing(8)
+        row.addWidget(self.seq_btn)
+        row.addStretch(1)
+        return row
+
+    def _sim_set(self, kinds: set) -> None:
+        self.preview.sim = set(kinds)
+        for k, b in self.sim_buttons.items():
+            b.blockSignals(True)
+            b.setChecked(k in kinds)
+            b.blockSignals(False)
+        self.step(advance=False)
+
+    def _sim_toggle(self, k: str, on: bool) -> None:
+        self.seq_timer.stop()
+        kinds = set(self.preview.sim or ())
+        kinds.add(k) if on else kinds.discard(k)
+        self._sim_set(kinds)
+
+    def _seq_start(self) -> None:
+        self._seq_i = -1
+        self._seq_next()
+
+    def _seq_next(self) -> None:
+        self._seq_i += 1
+        if self._seq_i >= len(self._seq):
+            self._sim_set({"gelb", "blau", "pit"})
+            return
+        kinds, dur = self._seq[self._seq_i]
+        self._sim_set({k for k in kinds if self.sim_buttons[k].isEnabled()})
+        self.seq_timer.start(int(dur * 1000))
 
     def _preview_opts(self) -> None:
         vals = self.ctl.widget_opts(self.o.key, self.game, self.sit)
@@ -1145,6 +1235,8 @@ class SettingsDialog(QDialog):
         demo = self.ctl.demo(quali=self.mode == "quali", game=self.game)
         if advance:
             demo.tick(0.1)
+        if self.o.key == "delta" and self.preview.state is not demo.state:
+            self._warm_delta(demo)
         self.pane.message = self._message()
         if self.pane.message:
             self.pane.set_pixmap(None)
@@ -1155,6 +1247,26 @@ class SettingsDialog(QDialog):
         pm.fill(Qt.GlobalColor.transparent)
         o.render(pm)
         self.pane.set_pixmap(pm)
+
+    def _warm_delta(self, demo) -> None:
+        """Delta-Vorschau: das Beispielrennen gut zwei Runden vorspulen, damit es schon
+        Vergleichsrunden gibt (letzte Runde, Optimal, Feld), statt erst nach Minuten."""
+        o = self.preview
+        if o._ref()[1] is not None and o.trace.optimal_time is not None:
+            return
+        o.set_opts({**o.opts, "vergleich": "field"})  # alle Aufzeichnungen mitlaufen lassen
+        L = demo.state.track_length or 5000.0
+        start = demo.state.player_car().laps if demo.state.player_car() else 0
+        for _ in range(4000):
+            demo.tick(0.25)
+            o.set_data(demo.state, demo.tracker)
+            me = demo.state.player_car()
+            if me is None or me.laps >= start + 3 and me.lap_dist > L * 0.4:
+                break
+        self._preview_opts_only()
+
+    def _preview_opts_only(self) -> None:
+        self.preview.set_opts(self.ctl.widget_opts(self.o.key, self.game, self.sit))
 
     def showEvent(self, e) -> None:  # noqa: N802
         # Beim Öffnen zeigt das Fenster, was gerade läuft

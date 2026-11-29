@@ -70,7 +70,6 @@ PLAYER_WHEEL_EXCLUDE = frozenset(
         "mSuspensionDeflection",
         "mRideHeight",
         "mSuspForce",
-        "mRotation",
         "mLateralPatchVel",
         "mLongitudinalPatchVel",
         "mLateralGroundVel",
