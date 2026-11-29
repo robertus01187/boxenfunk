@@ -2,6 +2,27 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [0.9.0] – 2026-11-29
+### Hinzugefügt
+- Neuer Style **design_4** nach Roberts Stream-Bild: fast schwarze, leicht durchsichtige Zeilen,
+  helle Platz-Spalte links, eigene Zeile hellgrau, weiße fette Schrift (Inter), graue Nummern.
+- Inputs: **Schaltblitze** (Reiter „Schaltblitze“, an/aus). LED-Reihe über den Inputs, füllt
+  sich mit der Drehzahl von grün über gelb und orange nach rot, Farben und Abstufung wie im
+  Stream-Bild. Von außen zur Mitte (beide Seiten) oder von links nach rechts, 6/8/10/12 LEDs,
+  Blinken am Schaltpunkt (nicht im höchsten Gang) und beim Boxen-Tempobegrenzer. Rechenweg wie
+  TinyPedal „RPM LED“ (84 % bis 96 % der Höchstdrehzahl); in iRacing auf Wunsch genau wie die
+  Schaltlichter des Autos. LMU und iRacing.
+- Neues Widget **Wetter**: Himmel (klar … Gewitter), Grip, Luft- und Streckentemperatur, Nässe,
+  dazu nur in iRacing Luftfeuchte und Wind mit Kompass. Erst aus, im Startfenster einschalten.
+- Standings: zweite Kopfzeile, Ausrichtung „über die ganze Breite verteilt“, neue Bausteine
+  Klasse, SoF, Runde x/y, Feuchte, Grip, Wind, Himmel, Uhrzeit; Incidents „2x/17“ in iRacing;
+  neue Spalte „Lizenz“ (Kästchen mit Lizenz und iRating, nur iRacing).
+- Relative: Kopfzeile über die ganze Breite verteilt, Lizenz + iRating, dieselben neuen Bausteine.
+- Einstellungen: Knopf **„Stream-Look übernehmen“**. Ein Klick richtet alles wie im Stream-Bild
+  ein: Style design_4, Kopfzeilen und Spalten von Standings und Relative, Lizenz, Schaltblitze
+  und Wetter an und angeordnet wie im Bild. Für LMU und iRacing, alle Situationen außer
+  Garage; andere Einstellungen bleiben.
+
 ## [0.8.5] – 2026-11-29
 ### Hinzugefügt
 - Schriften Rajdhani, Titillium und Barlow Cond. für jedes Widget wählbar, dazu „Schmal“

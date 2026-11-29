@@ -26,6 +26,8 @@ from PySide6.QtSvg import QSvgRenderer
 from boxenfunk.core.delta import SMOOTH, DeltaTrace, FieldBest
 from boxenfunk.core.flags import Flag, FlagState
 from boxenfunk.core.heatmap import COMPOUND_COLOR, COMPOUND_SYMBOL, brake_color, tyre_color
+from boxenfunk.core.revlights import RevState, lit_count, rev_state
+from boxenfunk.core.revlights import led_color as rev_led_color
 from boxenfunk.core.views import energy_view, fuel_calc_view, race_laps_left, standings_blocks
 from boxenfunk.core.wheels import WheelSlip
 from boxenfunk.model.race_state import CarState, PitState, SessionKind
@@ -196,8 +198,28 @@ def header_item(key: str, st, tr, me: CarState | None) -> str:
         return f"Strecke {st.track_temp:.0f}°" if st.track_temp is not None else ""
     if key == "wet":
         return f"Nässe {st.wetness * 100:.0f}%" if st.wetness is not None else ""
+    if key == "hum":
+        return f"Feuchte {st.humidity * 100:.0f}%" if st.humidity is not None else ""
+    if key == "grip":
+        return f"Grip {GRIP_NAMES[st.grip]}" if st.grip in GRIP_NAMES else ""
+    if key == "wind":
+        if st.wind_speed is None:
+            return ""
+        d = f" {compass(st.wind_dir)}" if st.wind_dir is not None else ""
+        return f"Wind {st.wind_speed * 3.6:.0f} km/h{d}"
+    if key == "sky":
+        return SKY_NAMES[st.sky] if st.sky is not None and 0 <= st.sky < len(SKY_NAMES) else ""
     if me is None:
         return ""
+    if key == "klasse":
+        return me.car_class
+    if key == "sof":
+        v = sof(st, me.car_class)
+        return f"SoF {v}" if v else ""
+    if key == "lapof":
+        if st.max_laps:
+            return f"Runde {min(me.laps + 1, st.max_laps)}/{st.max_laps}"
+        return f"Runde {me.laps + 1}"
     if key == "laps":
         out = f"Rd {me.laps + 1}"
         left = race_laps_left(st, tr) if tr is not None else None
@@ -224,6 +246,9 @@ def header_item(key: str, st, tr, me: CarState | None) -> str:
     if pl is None:
         return ""
     if key == "inc":
+        if pl.incidents is not None:  # iRacing: Incidents / Grenze
+            lim = f"/{st.incident_limit}" if st.incident_limit else ""
+            return f"{pl.incidents}x{lim}"
         v = pl.track_limits_points
         return f"X {v:g}" if v is not None else ""
     if key == "oil":
@@ -249,6 +274,96 @@ def header_item(key: str, st, tr, me: CarState | None) -> str:
         d = pl.delta_best
         return f"Δ {d:+.2f}".replace("-", "−") if d is not None and abs(d) < 60 else ""
     return ""
+
+
+GRIP_NAMES = {
+    "gruen": "grün",
+    "niedrig": "niedrig",
+    "mittel": "mittel",
+    "hoch": "hoch",
+    "voll": "voll",
+    "alt": "übernommen",
+}
+# Wie TinyPedal cloud_coverage 0–10
+SKY_NAMES = (
+    "Klar",
+    "Leicht bewölkt",
+    "Teils bewölkt",
+    "Überwiegend bewölkt",
+    "Bedeckt",
+    "Nieselregen",
+    "Leichter Regen",
+    "Bedeckt, leichter Regen",
+    "Regen",
+    "Starker Regen",
+    "Gewitter",
+)
+
+
+def compass(rad: float) -> str:
+    """Himmelsrichtung (N, NO, O, …) zu einem Winkel im Bogenmaß (0 = Norden)."""
+    import math
+
+    names = ("N", "NO", "O", "SO", "S", "SW", "W", "NW")
+    return names[round(math.degrees(rad) % 360 / 45) % 8]
+
+
+def sof(st, car_class: str) -> int | None:
+    """Stärke des Feldes (nur iRacing): Formel von iRacing über die iRatings der Klasse."""
+    import math
+
+    irs = [c.irating for c in st.cars if c.car_class == car_class and c.irating]
+    if not irs:
+        return None
+    k = 1600 / math.log(2)
+    return round(k * math.log(len(irs) / sum(math.exp(-ir / k) for ir in irs)))
+
+
+def spread_items(p: QPainter, items: list[str], x: float, y: float, w: float, h: float) -> None:
+    """Infos über die ganze Breite verteilt: erstes ganz links, letztes ganz rechts, gleich
+    große Abstände dazwischen. Passt es nicht, wird die Schrift kleiner statt sich zu überlappen."""
+    n = len(items)
+    if not n:
+        return
+    f = p.font()
+    fm = QFontMetricsF(f)
+    space = fm.horizontalAdvance("   ")
+    need = sum(fm.horizontalAdvance(t) for t in items) + space * (n - 1)
+    if need > w > 0:
+        f.setPixelSize(max(6, int(f.pixelSize() * w / need)))
+        p.setFont(f)
+        fm = QFontMetricsF(f)
+    widths = [fm.horizontalAdvance(t) for t in items]
+    if n == 1:
+        text(p, x, y, w, h, items[0], WHITE, CENTER)
+        return
+    gap = max(0.0, (w - sum(widths)) / (n - 1))
+    cx = x
+    for t, tw in zip(items, widths, strict=True):
+        text(p, cx, y, tw + 2, h, t, WHITE)
+        cx += tw + gap
+
+
+def paint_license(p: QPainter, c: CarState, x: float, y: float, w: float, h: float, s: float):
+    """iRacing-Lizenz wie im Stream-Bild: Rahmen in Lizenzfarbe, Buchstabe + iRating „4.5K“."""
+    if not c.license and c.irating is None:
+        return
+    col = QColor(c.license_color) if c.license_color else QColor(DIM)
+    if col.lightnessF() < 0.25:
+        col = QColor(DIM)
+    r = QRectF(x + 1.5 * s, y + h * 0.16, w - 3 * s, h * 0.68)
+    fill = QColor(col)
+    fill.setAlpha(45)
+    p.setPen(QPen(col, 1.2 * s))
+    p.setBrush(fill)
+    p.drawRoundedRect(r, 3 * s, 3 * s)
+    letter = c.license[:1]
+    ir = f"{c.irating / 1000:.1f}K" if c.irating is not None else ""
+    p.setFont(ov_font(r.height() * 0.62, 700))
+    lw = r.height() * 0.75
+    if letter:
+        text(p, r.x() + 2 * s, r.y(), lw, r.height(), letter, col, CENTER)
+    text(p, r.x() + lw, r.y(), r.width() - lw - 3 * s, r.height(), ir, WHITE, RIGHT)
 
 
 # --- Standings ----------------------------------------------------------------
@@ -401,6 +516,7 @@ STANDINGS_COLS = (
     ("pit", "Box/Stint", "PIT in der Box, sonst Runden seit dem letzten Stopp"),
     ("stops", "Stopps", "Anzahl Boxenstopps"),
     ("trend", "Trend", "Rundenzeit-Unterschied der letzten 3 Runden (grün = du warst schneller)"),
+    ("lic", "Lizenz", "Lizenz und iRating, z. B. „A 4.5K“ (nur iRacing)"),
 )
 STANDINGS_HDR = (
     ("sess", "Sitzung", "T, Q oder R"),
@@ -410,7 +526,15 @@ STANDINGS_HDR = (
     ("air", "Luft", "Lufttemperatur"),
     ("track", "Strecke", "Streckentemperatur"),
     ("wet", "Nässe", "Nässe der Strecke in Prozent"),
-    ("inc", "Track Limits", "Deine Track-Limits-Punkte"),
+    ("inc", "Track Limits / Incidents", "LMU: Track-Limits-Punkte, iRacing: Incidents / Grenze"),
+    ("klasse", "Klasse", "Name deiner Klasse"),
+    ("sof", "SoF", "Stärke des Feldes in deiner Klasse (nur iRacing)"),
+    ("lapof", "Runde x/y", "Deine Runde / Runden gesamt (bei Rennen nach Runden)"),
+    ("hum", "Feuchte", "Luftfeuchte (nur iRacing)"),
+    ("grip", "Grip", "Gummi auf der Strecke (grün, niedrig, mittel, hoch)"),
+    ("wind", "Wind", "Windstärke und Richtung (nur iRacing)"),
+    ("sky", "Himmel", "Bewölkung oder Regen"),
+    ("clock", "Uhrzeit", "Uhrzeit am PC"),
 )
 
 
@@ -504,6 +628,16 @@ class StandingsOverlay(Overlay):
             STANDINGS_HDR,
             note="Bausteine mit der Maus ziehen: Reihenfolge ändern oder in die Ablage ziehen = ausblenden. Doppelklick schaltet ein/aus.",
         ),
+        Opt(
+            "kopf2_bausteine",
+            "Kopfzeile 2",
+            "order",
+            (),
+            "Kopfzeile",
+            STANDINGS_HDR,
+            note="Zweite Zeile unter der Kopfzeile (leer = keine). Zum Beispiel Wetter-Werte "
+            "wie im Stream-Bild.",
+        ),
         Opt("kopf_groesse", "Kopfzeile Größe", "choice", "L", "Kopfzeile", SIZES),
         Opt(
             "kopf_ausrichtung",
@@ -511,13 +645,18 @@ class StandingsOverlay(Overlay):
             "choice",
             "links",
             "Kopfzeile",
-            (("links", "links"), ("mitte", "Mitte"), ("rechts", "rechts")),
+            (
+                ("links", "links"),
+                ("mitte", "Mitte"),
+                ("rechts", "rechts"),
+                ("verteilt", "über die ganze Breite verteilt"),
+            ),
         ),
         Opt(
             "spalten",
             "Spalten",
             "order",
-            tuple(k for k, _, _ in STANDINGS_COLS),
+            tuple(k for k, _, _ in STANDINGS_COLS if k != "lic"),
             "Fahrerzeile",
             STANDINGS_COLS,
             note="Spalten genauso ziehen wie die Kopfzeile. Fahre mit der Maus über einen Baustein, um zu sehen, was er bedeutet. Breiten stellst du mit dem Bleistift im Verschiebe-Modus ein.",
@@ -626,6 +765,7 @@ class StandingsOverlay(Overlay):
         ("t1", 2.6),
         ("t2", 2.6),
         ("t3", 2.6),
+        ("lic", 4.2),
     )
     DEFAULT_W = dict(COLS)
     # Kurze Namen der Spalten, im Spalten-Bearbeitungsmodus über den Spalten
@@ -646,6 +786,7 @@ class StandingsOverlay(Overlay):
         "t1": "T1",
         "t2": "T2",
         "t3": "T3",
+        "lic": "Lizenz",
     }
     # Mindestbreite: der breiteste übliche Inhalt muss noch ganz hineinpassen.
     # (Beispieltext, Schriftgröße relativ, Zuschlag in Schrift-Einheiten)
@@ -665,6 +806,7 @@ class StandingsOverlay(Overlay):
         "t1": ("8.8", 1.0, 0.45),
         "t2": ("8.8", 1.0, 0.45),
         "t3": ("8.8", 1.0, 0.45),
+        "lic": ("A 8.8K", 0.8, 1.0),
     }
     NAME_MIN, NAME_MAX = 4.0, 30.0
     GRAB = 5  # so nah (Pixel) muss die Maus an einer gestrichelten Linie sein
@@ -836,6 +978,8 @@ class StandingsOverlay(Overlay):
         skip = {"t1", "t2", "t3"} - {f"t{k}" for k in range(1, n_trend + 1)}
         if not show_ve:
             skip.add("ve")
+        if self.state is not None and not any(c.license or c.irating for c in self.state.cars):
+            skip.add("lic")  # LMU kennt keine Lizenzen
         order: list[str] = []
         for k in self.opts.get("spalten") or ():
             order += ["t1", "t2", "t3"] if k == "trend" else [k]
@@ -870,11 +1014,16 @@ class StandingsOverlay(Overlay):
         return 0.8 * self.rh
 
     @property
+    def hdr_lines(self) -> int:
+        return 2 if self.opt("kopf2_bausteine") else 1
+
+    @property
     def hdr_h(self) -> float:
         """Höhe der Kopfzeile (0, wenn ausgeschaltet; im Spalten-Modus immer da)."""
         if not self.opt("kopf") and not self.col_edit:
             return 0.0
-        return self.rh * 1.25 * SIZE_K.get(self.opt("kopf_groesse"), 1.1) / 1.1
+        k = SIZE_K.get(self.opt("kopf_groesse"), 1.1) / 1.1
+        return self.rh * 1.25 * k * (1 if self.col_edit else self.hdr_lines * 0.85 + 0.15)
 
     @property
     def gap_px(self) -> float:
@@ -898,12 +1047,15 @@ class StandingsOverlay(Overlay):
     def paint_overlay(self, p: QPainter) -> None:
         st = self.state
         me = st.player_car()
-        parts = []
-        for k in self.opt("kopf_bausteine") or ():
-            v = header_item(k, st, self.tracker, me)
-            if v:
-                parts.append(v)
-        self._paint_all(p, "   ".join(parts))
+        lines = []
+        for key in ("kopf_bausteine", "kopf2_bausteine"):
+            parts = []
+            for k in self.opt(key) or ():
+                v = header_item(k, st, self.tracker, me)
+                if v:
+                    parts.append(v)
+            lines.append(parts)
+        self._paint_all(p, lines)
 
     def paint_placeholder(self, p: QPainter) -> None:
         if self.locked:
@@ -911,22 +1063,28 @@ class StandingsOverlay(Overlay):
         if not self._blocks:
             self.on_data()
             self.relayout()
-        self._paint_all(p, "Beispiel (kein Spiel läuft)")
+        self._paint_all(p, [["Beispiel (kein Spiel läuft)"], []])
 
-    def _paint_all(self, p: QPainter, hdr: str) -> None:
+    def _paint_all(self, p: QPainter, hdr: list[list[str]]) -> None:
         s = self.scale
         fs = self.fs
         rh = self.rh
-        # Kopfzeile
+        # Kopfzeile (eine oder zwei Zeilen)
         hh = self.hdr_h
         cols = self._cols()
-        if hh and not self.col_edit and hdr:
+        lines = [ln for ln in hdr if ln][: self.hdr_lines]
+        if hh and not self.col_edit and lines:
             k = SIZE_K.get(self.opt("kopf_groesse"), 1.1)
             p.setFont(ov_font(fs * k))
-            hw = p.fontMetrics().horizontalAdvance(hdr) + 20 * s
+            fm = p.fontMetrics()
             full = sum(w for _, w in cols) + max(
                 0.0, self.width() - 8 * s - self._gutter() - sum(w for _, w in cols)
             )
+            spread = self.opt("kopf_ausrichtung") == "verteilt"
+            if spread:
+                hw = full
+            else:
+                hw = max(fm.horizontalAdvance("   ".join(ln)) for ln in lines) + 20 * s
             hx = {"mitte": (full - hw) / 2, "rechts": full - hw}.get(
                 self.opt("kopf_ausrichtung"), 0
             )
@@ -934,7 +1092,17 @@ class StandingsOverlay(Overlay):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(self.bg(HDR_BG, "hell_kopf"))
             p.drawRoundedRect(QRectF(hx, 0, hw, hh), 4 * s, 4 * s)
-            text(p, hx + 10 * s, 0, hw, hh, hdr, WHITE)
+            lh = hh / len(lines)
+            for n, ln in enumerate(lines):
+                ly = n * lh
+                if n:
+                    p.fillRect(
+                        QRectF(hx + 6 * s, ly, hw - 12 * s, max(1.0, s)), QColor(255, 255, 255, 22)
+                    )
+                if spread:
+                    spread_items(p, ln, hx + 10 * s, ly, hw - 20 * s, lh)
+                else:
+                    text(p, hx + 10 * s, ly, hw, lh, "   ".join(ln), WHITE)
 
         y = hh + 6 * s if hh else 0.0
         # Breiter gezogen: der Platz geht an die Namen-Spalte
@@ -1103,7 +1271,19 @@ class StandingsOverlay(Overlay):
                     pcol = QColor("#111")
                 elif pos_mode == "class":
                     pcol = class_color(c.car_class)
+                elif pos_mode == "strip":
+                    # design_4: helle Spalte, Zahl fett links (Stream-Bild)
+                    p.fillRect(QRectF(x, y, w, rh), QColor(255, 255, 255, 30))
+                    p.setFont(ov_font(fs * 1.05, 800))
+                    text(p, x + 0.35 * fs, y, w, rh, str(c.class_position), pcol)
+                    x += w
+                    continue
                 text(p, x, y, w - 0.35 * fs, rh, str(c.class_position), pcol, RIGHT)
+            elif name == "gain" and not row.gained and pos_mode == "strip":
+                p.setFont(ov_font(fs))
+                text(p, x, y, w - pad / 2, rh, "–", DIM, CENTER)
+            elif name == "lic":
+                paint_license(p, c, x, y, w, rh, s)
             elif name == "gain" and row.gained:
                 up = row.gained > 0
                 col = gain_c if up else loss_c
@@ -1250,7 +1430,14 @@ RELATIVE_ITEMS = (
     ("best", "Beste", "Beste Runde"),
     ("delta", "Delta", "Delta zur besten Runde"),
     ("stint", "Stint", "Runden seit dem letzten Stopp"),
-    ("inc", "Track Limits", "Deine Track-Limits-Punkte"),
+    ("inc", "Track Limits / Incidents", "LMU: Track-Limits-Punkte, iRacing: Incidents / Grenze"),
+    ("klasse", "Klasse", "Name deiner Klasse"),
+    ("sof", "SoF", "Stärke des Feldes in deiner Klasse (nur iRacing)"),
+    ("lapof", "Runde x/y", "Deine Runde / Runden gesamt (bei Rennen nach Runden)"),
+    ("hum", "Feuchte", "Luftfeuchte (nur iRacing)"),
+    ("grip", "Grip", "Gummi auf der Strecke (grün, niedrig, mittel, hoch)"),
+    ("wind", "Wind", "Windstärke und Richtung (nur iRacing)"),
+    ("sky", "Himmel", "Bewölkung oder Regen"),
 )
 
 
@@ -1273,6 +1460,20 @@ class RelativeOverlay(Overlay):
         Opt("kopf", "Kopfzeile zeigen", "bool", True),
         Opt("fuss", "Fußzeile zeigen", "bool", True),
         Opt("kopf_groesse", "Kopf/Fuß Größe", "choice", "L", choices=SIZES),
+        Opt(
+            "kopf_verteilt",
+            "Kopfzeile über die ganze Breite",
+            "bool",
+            False,
+            hint="Infos der Kopfzeile wie die Fußzeile verteilen (links, Mitte, rechts).",
+        ),
+        Opt(
+            "lizenz",
+            "Lizenz + iRating",
+            "bool",
+            False,
+            hint="Kästchen mit Lizenz und iRating vor dem Abstand, z. B. „A 4.5K“ (nur iRacing).",
+        ),
         Opt(
             "kopf_bausteine",
             "Kopfzeile",
@@ -1441,7 +1642,10 @@ class RelativeOverlay(Overlay):
             if st.spectating and st.player_car() is not None:
                 head.append(f"Zuschauen: {st.player_car().driver}")
             p.setFont(ov_font(fs * hk))
-            text(p, 12 * s, 0, w - 24 * s, top, "   ".join(head), WHITE)
+            if self.opt("kopf_verteilt"):
+                spread_items(p, head, 12 * s, 0, w - 24 * s, top)
+            else:
+                text(p, 12 * s, 0, w - 24 * s, top, "   ".join(head), WHITE)
         # Eigenes Auto immer in der Mitte, so viele Zeilen wie eingestellt bzw. wie Platz ist
         n_slots = self.slots
         mid = n_slots // 2
@@ -1522,12 +1726,19 @@ class RelativeOverlay(Overlay):
         if st.pos == "class" and not c.is_player:
             pcol = class_color(c.car_class)
         p.setFont(ov_font(fs))
-        text(p, 0, y, 2.6 * fs, rh, str(c.class_position), pcol, RIGHT)
+        if st.pos == "strip":
+            p.fillRect(QRectF(0, y, 2.6 * fs, rh), QColor(255, 255, 255, 30))
+            p.setFont(ov_font(fs * 1.05, 800))
+            text(p, 0.4 * fs, y, 2.6 * fs, rh, str(c.class_position), pcol)
+            p.setFont(ov_font(fs))
+        else:
+            text(p, 0, y, 2.6 * fs, rh, str(c.class_position), pcol, RIGHT)
         p.setFont(ov_font(fs, 600, italic=True))
         text(p, 2.9 * fs, y, 3.2 * fs, rh, f"#{c.number}", col, RIGHT)
         p.setFont(ov_font(fs))
         logo_x = w - 4.8 * fs
-        name_w = max(2 * fs, logo_x - 6.8 * fs)
+        lic_on = self.opt("lizenz") and (c.license or c.irating)
+        name_w = max(2 * fs, logo_x - 6.8 * fs - (4.4 * fs if lic_on else 0.0))
         p.save()
         p.setClipRect(QRectF(6.5 * fs, y, name_w, rh), Qt.ClipOperation.IntersectClip)
         text(p, 6.5 * fs, y, name_w * 2, rh, c.driver, col)
@@ -1543,6 +1754,8 @@ class RelativeOverlay(Overlay):
             label = "BOX" if pit_kind(c) == "req" else "PIT"
             text(p, r.x(), r.y(), r.width(), r.height(), label, ink_on(badge), CENTER)
         draw_logo(p, self.logos, c, logo_x, y, 2 * fs, rh)
+        if lic_on:
+            paint_license(p, c, logo_x - 4.4 * fs, y, 4.2 * fs, rh, s)
         p.setFont(ov_font(fs))
         gap = "0.0" if c.is_player else f"{e.gap:+.1f}".replace("-", "−")
         text(p, 0, y, w - 10 * s, rh, gap, col, RIGHT)
@@ -1971,6 +2184,74 @@ class InputsOverlay(Overlay):
             "LEDs",
             hint="Leer = Farbe des Styles (blau).",
         ),
+        Opt(
+            "schaltblitze",
+            "Schaltblitze zeigen",
+            "bool",
+            False,
+            "Schaltblitze",
+            hint="LED-Reihe über den Inputs wie am Lenkrad: füllt sich mit der Drehzahl von grün "
+            "über gelb nach rot und blinkt am Schaltpunkt (wie TinyPedal „RPM LED“).",
+        ),
+        Opt(
+            "sb_seiten",
+            "Anordnung",
+            "choice",
+            "beide",
+            "Schaltblitze",
+            (
+                ("beide", "Außen → Mitte"),
+                ("eine", "Links → rechts"),
+            ),
+        ),
+        Opt(
+            "sb_anzahl",
+            "LEDs",
+            "choice",
+            "8",
+            "Schaltblitze",
+            (("6", "6"), ("8", "8"), ("10", "10"), ("12", "12")),
+            hint="Bei „beide Seiten“ je Seite.",
+        ),
+        Opt(
+            "sb_auto",
+            "Schaltlichter des Autos nutzen",
+            "bool",
+            True,
+            "Schaltblitze",
+            hint="iRacing meldet, ab welcher Drehzahl die Lichter im Auto angehen und wo "
+            "geschaltet wird. An = genau wie im Auto. Aus = eigener Startwert unten.",
+        ),
+        Opt(
+            "sb_start",
+            "Erste LED ab",
+            "slider",
+            84,
+            "Schaltblitze",
+            lo=50,
+            hi=95,
+            suffix=" %",
+            hint="Anteil der Höchstdrehzahl, ab dem die erste LED leuchtet. Alle LEDs an und "
+            "Blinken bei 96 % (wie TinyPedal).",
+        ),
+        Opt("sb_blinken", "Am Schaltpunkt blinken", "bool", True, "Schaltblitze"),
+        Opt(
+            "sb_begrenzer",
+            "Tempobegrenzer blinkt",
+            "bool",
+            True,
+            "Schaltblitze",
+            hint="Boxen-Tempobegrenzer an: ganze Reihe blinkt in eigener Farbe.",
+        ),
+        Opt("sb_begrenzer_farbe", "Farbe Tempobegrenzer", "color", "#3d8bfd", "Schaltblitze"),
+        Opt(
+            "sb_aus",
+            "Aus-Zustand",
+            "choice",
+            "leicht",
+            "Schaltblitze",
+            (("leicht", "leicht sichtbar"), ("unsichtbar", "unsichtbar")),
+        ),
         *common_look(),
         Opt("gitter", "Gitterlinien", "bool", True, "Hintergrund"),
     )
@@ -1989,10 +2270,71 @@ class InputsOverlay(Overlay):
         return float(self.opt("fenster") or 8)
 
     def preferred_size(self) -> tuple[float, float]:
-        return 470 * self.scale, 110 * self.scale
+        return 470 * self.scale, 110 * self.scale + self.rev_h
 
     def min_size(self) -> tuple[float, float]:
-        return 200 * self.scale, 64 * self.scale
+        return 200 * self.scale, 64 * self.scale + self.rev_h
+
+    @property
+    def rev_h(self) -> float:
+        """Höhe der Schaltblitz-Reihe oben (0 = aus)."""
+        return 18 * self.scale if self.opt("schaltblitze") else 0.0
+
+    def rev_colors(self, now: float) -> list[QColor | None]:
+        """Farbe jeder Schaltblitz-LED von links nach rechts (None = aus)."""
+        pl = self.state.player if self.state else None
+        n = int(self.opt("sb_anzahl") or 8)
+        both = self.opt("sb_seiten") != "eine"
+        auto = self.opt("sb_auto")
+        rs = rev_state(pl, None if auto else int(self.opt("sb_start") or 84))
+        if rs.limiter and not self.opt("sb_begrenzer"):
+            rs = RevState(0.0, False, False)
+        side = n
+        lit = lit_count(rs, side)
+        blink_off = int(now / 0.08) % 2 == 1
+        cols: list[QColor | None] = []
+        for i in range(side):
+            if i >= lit:
+                cols.append(None)
+            elif rs.limiter:
+                cols.append(None if blink_off else self.col("sb_begrenzer_farbe", VE_BLUE))
+            elif rs.shift and self.opt("sb_blinken") and blink_off:
+                cols.append(None)
+            else:
+                cols.append(QColor(rev_led_color(i, side)))
+        if both:
+            return cols + cols[::-1]
+        return cols
+
+    def _paint_rev(self, p: QPainter, x: float, y: float, w: float, h: float) -> None:
+        import time
+
+        cols = self.rev_colors(time.monotonic())
+        n = len(cols)
+        both = self.opt("sb_seiten") != "eine"
+        s = self.scale
+        gap = 4 * s
+        # Beide Seiten: in der Mitte etwas Abstand zwischen den Hälften (wie in der Vorlage)
+        mid = 3 * gap if both else 0.0
+        lw = (w - gap * (n - 1) - mid) / n
+        off = QColor(255, 255, 255, 22) if self.opt("sb_aus") == "leicht" else None
+        p.setPen(Qt.PenStyle.NoPen)
+        for i, c in enumerate(cols):
+            lx = x + i * (lw + gap) + (mid if both and i >= n // 2 else 0.0)
+            r = QRectF(lx, y, lw, h)
+            if c is None:
+                if off is not None:
+                    p.setBrush(off)
+                    p.drawRoundedRect(r, h / 2, h / 2)
+                continue
+            glow = QColor(c)
+            glow.setAlpha(70)
+            p.setBrush(glow)
+            p.drawRoundedRect(
+                r.adjusted(-2 * s, -2 * s, 2 * s, 2 * s), h / 2 + 2 * s, h / 2 + 2 * s
+            )
+            p.setBrush(c)
+            p.drawRoundedRect(r, h / 2, h / 2)
 
     def on_data(self) -> None:
         st = self.state
@@ -2095,6 +2437,12 @@ class InputsOverlay(Overlay):
         p.drawRoundedRect(QRectF(0, 0, w, h), 6 * s, 6 * s)
         if pl is None:
             return
+        rh = self.rev_h
+        if rh:
+            # Schaltblitze oben über die ganze Breite, der Rest rutscht darunter
+            self._paint_rev(p, 10 * s, 8 * s, w - 20 * s, 7 * s)
+            p.translate(0, rh)
+            h -= rh
         thr_c = self.col("farbe_gas", THROTTLE)
         brk_c = self.col("farbe_bremse", BRAKE)
         abs_c = self.col("abs_farbe", YELLOW)
@@ -3465,6 +3813,199 @@ class TyresOverlay(Overlay):
                 )
 
 
+# --- Wetter -------------------------------------------------------------------
+
+
+def _icon_cloud(p: QPainter, cx: float, cy: float, r: float, col: QColor) -> None:
+    p.setPen(QPen(col, max(1.0, r * 0.18)))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath()
+    path.addEllipse(QPointF(cx - r * 0.45, cy + r * 0.15), r * 0.45, r * 0.45)
+    path.addEllipse(QPointF(cx + r * 0.1, cy - r * 0.15), r * 0.6, r * 0.6)
+    path.addEllipse(QPointF(cx + r * 0.6, cy + r * 0.2), r * 0.4, r * 0.4)
+    p.drawPath(path.simplified())
+
+
+def _icon_thermo(p: QPainter, cx: float, cy: float, r: float, col: QColor) -> None:
+    p.setPen(QPen(col, max(1.0, r * 0.22), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    p.drawLine(QPointF(cx, cy - r * 0.9), QPointF(cx, cy + r * 0.3))
+    p.setBrush(col)
+    p.drawEllipse(QPointF(cx, cy + r * 0.55), r * 0.32, r * 0.32)
+
+
+def _icon_drop(p: QPainter, cx: float, cy: float, r: float, col: QColor) -> None:
+    path = QPainterPath(QPointF(cx, cy - r * 0.9))
+    path.cubicTo(cx + r * 0.2, cy - r * 0.4, cx + r * 0.6, cy, cx + r * 0.6, cy + r * 0.3)
+    path.arcTo(QRectF(cx - r * 0.6, cy - r * 0.3, r * 1.2, r * 1.2), 0, -180)
+    path.cubicTo(cx - r * 0.6, cy, cx - r * 0.2, cy - r * 0.4, cx, cy - r * 0.9)
+    p.setPen(QPen(col, max(1.0, r * 0.18)))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawPath(path)
+
+
+def _icon_track(p: QPainter, cx: float, cy: float, r: float, col: QColor) -> None:
+    p.setPen(QPen(col, max(1.0, r * 0.18)))
+    for k in (-0.45, 0.0, 0.45):
+        p.drawLine(QPointF(cx - r * 0.6, cy + k * r), QPointF(cx + r * 0.6, cy + k * r))
+
+
+WEATHER_ITEMS = (
+    ("himmel", "Himmel", "Bewölkung oder Regen in Worten"),
+    ("grip", "Grip", "Gummi auf der Strecke"),
+    ("luft", "Luft", "Lufttemperatur"),
+    ("strecke", "Strecke", "Streckentemperatur"),
+    ("feuchte", "Feuchte", "Luftfeuchte (nur iRacing)"),
+    ("naesse", "Nässe", "Nässe der Strecke in Prozent"),
+    ("wind", "Wind", "Windstärke mit Kompass (nur iRacing)"),
+)
+
+
+class WeatherOverlay(Overlay):
+    """Wetter nach Roberts Stream-Bild (29.11.2026): oben Himmel und Grip, darunter
+    Temperaturen und Feuchte, rechts ein Kompass mit Wind.
+
+    Datenquellen wie TinyPedal (``widget/weather.py``, ``wind_direction.py``): LMU Himmel aus
+    ``mCloudCoverage``/``mRaining`` und Grip aus ``mTrackGripLevel``; Wind und Luftfeuchte gibt
+    es nur in iRacing (``WindVel``, ``WindDir``, ``RelativeHumidity``), dort Grip aus dem
+    Gummi-Zustand der Session. Die Vorhersage aus dem Entwurf kommt später.
+    """
+
+    key = "wetter"
+    title = "Wetter"
+    default_on = False
+    OPTIONS = (
+        Opt(
+            "bausteine",
+            "Inhalt",
+            "order",
+            tuple(k for k, _, _ in WEATHER_ITEMS),
+            "Inhalt",
+            WEATHER_ITEMS,
+            note="Bausteine mit der Maus ziehen: in die Ablage = ausblenden. Doppelklick schaltet "
+            "ein/aus. Was das Spiel nicht liefert, bleibt einfach weg.",
+        ),
+        Opt(
+            "einheit",
+            "Einheiten",
+            "choice",
+            "metrisch",
+            choices=(("metrisch", "°C · km/h"), ("us", "°F · mph")),
+        ),
+        Opt("farbe_symbole", "Farbe Symbole", "color", None, hint="Leer = gedämpftes Weiß."),
+        *common_look(),
+    )
+
+    def preferred_size(self) -> tuple[float, float]:
+        return 400 * self.scale, 92 * self.scale
+
+    def min_size(self) -> tuple[float, float]:
+        return 260 * self.scale, 70 * self.scale
+
+    def _t(self, c: float) -> str:
+        if self.opt("einheit") == "us":
+            return f"{c * 9 / 5 + 32:.0f}°F"
+        return f"{c:.0f}°C"
+
+    def paint_overlay(self, p: QPainter) -> None:
+        st = self.state
+        s = self.scale
+        w, h = self.width(), self.height()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(self.bg(PANEL_BG))
+        p.drawRoundedRect(QRectF(0, 0, w, h), 6 * s, 6 * s)
+        on = list(self.opt("bausteine") or ())
+        icol = self.col("farbe_symbole", QColor(220, 224, 230, 200))
+        fs = 13 * s
+        pad = 12 * s
+        top_h = 26 * s
+        # Oben: Himmel links, Grip rechts
+        if "himmel" in on and st.sky is not None and 0 <= st.sky < len(SKY_NAMES):
+            _icon_cloud(p, pad + 7 * s, top_h / 2 + 1 * s, 8 * s, icol)
+            p.setFont(ov_font(fs, 700))
+            text(p, pad + 22 * s, 0, w / 2, top_h, SKY_NAMES[st.sky], WHITE)
+        if "grip" in on and st.grip in GRIP_NAMES:
+            p.setFont(ov_font(fs * 0.85, 700))
+            label = "GRIP "
+            fm = QFontMetricsF(p.font())
+            p.setFont(ov_font(fs, 700))
+            val = GRIP_NAMES[st.grip].upper()
+            vw = QFontMetricsF(p.font()).horizontalAdvance(val)
+            text(p, w - pad - vw, 0, vw + 2, top_h, val, WHITE)
+            p.setFont(ov_font(fs * 0.85, 700))
+            text(p, w - pad - vw - fm.horizontalAdvance(label), 0, 60 * s, top_h, label, DIM)
+        p.fillRect(QRectF(pad, top_h, w - 2 * pad, max(1.0, s)), QColor(255, 255, 255, 25))
+        # Rechts: Kompass mit Wind
+        wind = "wind" in on and st.wind_speed is not None
+        comp_w = 92 * s if wind else 0.0
+        body_y = top_h + 4 * s
+        body_h = h - body_y - 4 * s
+        if wind:
+            import math
+
+            cr = min(body_h / 2 - 2 * s, 20 * s)
+            cx = w - pad - comp_w + cr + 2 * s
+            cy = body_y + body_h / 2
+            p.setPen(QPen(QColor(255, 255, 255, 90), 1.3 * s))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(QPointF(cx, cy), cr, cr)
+            p.setPen(QPen(WHITE, 1.6 * s))
+            p.drawLine(QPointF(cx, cy - cr - 3 * s), QPointF(cx, cy - cr + 2 * s))  # Norden
+            if st.wind_dir is not None:
+                # Pfeil zeigt, wohin der Wind weht (kommt aus wind_dir)
+                a = st.wind_dir + math.pi
+                dx, dy = math.sin(a), -math.cos(a)
+                tip = QPointF(cx + dx * cr * 0.7, cy + dy * cr * 0.7)
+                back = QPointF(cx - dx * cr * 0.45, cy - dy * cr * 0.45)
+                side = QPointF(-dy * cr * 0.3, dx * cr * 0.3)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(WHITE)
+                p.drawPolygon(
+                    QPolygonF([tip, back + side, cy_mid(cx, cy, dx, dy, cr), back - side])
+                )
+            mph = self.opt("einheit") == "us"
+            v = st.wind_speed * (2.23694 if mph else 3.6)
+            p.setFont(ov_font(fs * 1.15, 700))
+            tx = cx + cr + 8 * s
+            text(p, tx, cy - 16 * s, 60 * s, 18 * s, f"{v:.0f}", WHITE)
+            p.setFont(ov_font(fs * 0.7, 700))
+            nw = QFontMetricsF(ov_font(fs * 1.15, 700)).horizontalAdvance(f"{v:.0f} ")
+            text(p, tx + nw, cy - 15 * s, 40 * s, 18 * s, "MPH" if mph else "KM/H", DIM)
+            if st.wind_dir is not None:
+                text(p, tx, cy + 1 * s, 40 * s, 14 * s, compass(st.wind_dir), DIM)
+        # Mitte: Werte in zwei Spalten, zwei Zeilen
+        cells = []
+        if "luft" in on and st.air_temp is not None:
+            cells.append((_icon_thermo, self._t(st.air_temp), "LUFT"))
+        if "strecke" in on and st.track_temp is not None:
+            cells.append((_icon_track, self._t(st.track_temp), "STRECKE"))
+        if "feuchte" in on and st.humidity is not None:
+            cells.append((_icon_drop, f"{st.humidity * 100:.0f} %", "FEUCHTE"))
+        if "naesse" in on and st.wetness is not None:
+            cells.append((_icon_drop, f"{st.wetness * 100:.0f} %", "NÄSSE"))
+        if not cells:
+            return
+        rows = 2 if len(cells) > 1 else 1
+        ncol = (len(cells) + rows - 1) // rows
+        avail = w - 2 * pad - comp_w
+        cw = avail / max(1, ncol)
+        lh = body_h / rows
+        for n, (icon, val, lab) in enumerate(cells):
+            col_i, row_i = n // rows, n % rows
+            x = pad + col_i * cw
+            y = body_y + row_i * lh
+            icon(p, x + 6 * s, y + lh / 2, 7 * s, icol)
+            p.setFont(ov_font(fs * 1.05, 700))
+            vw = QFontMetricsF(p.font()).horizontalAdvance(val)
+            text(p, x + 18 * s, y, cw, lh, val, WHITE)
+            p.setFont(ov_font(fs * 0.7, 700))
+            text(p, x + 22 * s + vw, y + 1 * s, cw, lh, lab, DIM)
+
+
+def cy_mid(cx: float, cy: float, dx: float, dy: float, r: float) -> QPointF:
+    """Kerbe hinten in der Pfeilspitze des Kompasses."""
+    return QPointF(cx - dx * r * 0.2, cy - dy * r * 0.2)
+
+
 ALL_OVERLAYS = (
     StandingsOverlay,
     RelativeOverlay,
@@ -3474,4 +4015,5 @@ ALL_OVERLAYS = (
     FuelCalcOverlay,
     FlagsOverlay,
     TyresOverlay,
+    WeatherOverlay,
 )

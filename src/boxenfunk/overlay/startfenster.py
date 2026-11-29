@@ -67,6 +67,7 @@ WIDGET_INFO = {
     "spritrechner": "Verbrauch, BOX-Menge",
     "flaggen": "Gelb, Blau, FCY, Box",
     "reifen": "Temperatur, Abnutzung, Druck",
+    "wetter": "Himmel, Temperaturen, Wind, Grip",
 }
 
 START_STYLE = """
@@ -198,6 +199,8 @@ class WidgetThumb(QWidget):
                 pcol = QColor("#111")
             elif style_mod.current.pos == "class":
                 pcol = cc
+            elif style_mod.current.pos == "strip":
+                p.fillRect(QRectF(x0, y, 16, 15), QColor(255, 255, 255, 30))
             elif me:
                 p.fillRect(QRectF(x0, y, 3, 15), base.ME_BAR)
             self._txt(p, x0, y, 14, 15, pos, pcol, align=Qt.AlignmentFlag.AlignRight)
@@ -609,6 +612,21 @@ def _settings_page(ctl: Controller) -> QWidget:
     row.addWidget(ctl.style_box, 1)
     gl.addLayout(row)
     gl.addWidget(_hint("Farben und Schrift für alle Overlays. Wirkt sofort."))
+    b = QPushButton("Stream-Look übernehmen")
+    b.setToolTip(
+        "Richtet alles wie in deinem Stream-Bild ein: Style design_4, Kopfzeilen und Spalten von "
+        "Standings und Relative, Lizenz-Kästchen, Schaltblitze und Wetter an und so "
+        "angeordnet wie im Bild. Für LMU und iRacing, alle Situationen außer Garage. "
+        "Deine anderen Einstellungen bleiben."
+    )
+    b.clicked.connect(ctl.apply_stream_look)
+    gl.addWidget(b)
+    gl.addWidget(
+        _hint(
+            "Ein Klick richtet alles wie im Stream-Bild ein (Style, Kopfzeilen, Schaltblitze, "
+            "Wetter, Anordnung). Deine anderen Einstellungen bleiben."
+        )
+    )
     lay.addWidget(g)
 
     # Teamrennen

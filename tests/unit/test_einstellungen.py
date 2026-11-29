@@ -177,6 +177,8 @@ def test_dialogs_have_controls_and_preview(qtbot, tmp_path: Path):
                 d.mode_seg._click(m)
         d.sit_seg._click("rennen")
         d.game_seg._click("lmu")
+        if not o.default_on:  # neue Widgets sind erst aus
+            ctl.set_shown(key, True, "lmu", "rennen")
         d.step()
         assert d.pane.pm is not None and not d.pane.pm.isNull(), key
         d.hide()

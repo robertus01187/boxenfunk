@@ -252,6 +252,13 @@ class IRacingTranslator:
             wetness=_wetness(i.get("TrackWetness")),
             rain=_num(i.get("Precipitation")),
             sector_yellow=bool(flags & (FLAG_YELLOW | FLAG_YELLOW_WAVING)),
+            humidity=_num(i.get("RelativeHumidity")),
+            wind_speed=_num(i.get("WindVel")),
+            wind_dir=_num(i.get("WindDir")),
+            sky=_sky(i.get("Skies"), _num(i.get("Precipitation"))),
+            grip=_grip(ses.get("SessionTrackRubberState")),
+            incident_limit=_incident_limit(si),
+            sector_starts=_sector_starts(si),
             cars=cars,
             player=player,
             player_id=player_id,
@@ -322,6 +329,10 @@ class IRacingTranslator:
             dnf=out not in ("Running", "") or bool(flags & FLAG_DISQUALIFY),
             speed=mem.speed,
             blue_flag=bool(flags & FLAG_BLUE),
+            irating=int(v["IRating"]) if isinstance(v.get("IRating"), int | float) else None,
+            license=str(v.get("LicString") or ""),
+            license_color=_lic_color(v.get("LicColor")),
+            country=str(v.get("FlairName") or ""),
         )
 
     def _player(self, i: dict[str, Any], si: dict[str, Any], me: CarState) -> PlayerState:
@@ -365,6 +376,18 @@ class IRacingTranslator:
             # Viele Autos melden die Bremsbalance vorne in %, manche nur eine Verstellung
             brake_bias=bias if bias is not None and 30.0 < bias < 80.0 else None,
             input_time=_num(i.get("SessionTime")),
+            gear_max=int(d["DriverCarGearNumForward"])
+            if isinstance(d.get("DriverCarGearNumForward"), int)
+            else None,
+            limiter=bool(int(i.get("EngineWarnings") or 0) & ENGINE_PIT_LIMITER),
+            shift_first=_num(i.get("PlayerCarSLFirstRPM")) or _num(d.get("DriverCarSLFirstRPM")),
+            shift_rpm=_num(i.get("PlayerCarSLShiftRPM")) or _num(d.get("DriverCarSLShiftRPM")),
+            shift_blink=_num(i.get("PlayerCarSLBlinkRPM")) or _num(d.get("DriverCarSLBlinkRPM")),
+            incidents=(
+                int(i["PlayerCarMyIncidentCount"])
+                if isinstance(i.get("PlayerCarMyIncidentCount"), int)
+                else None
+            ),
         )
         read_inputs(i, p)
         return p
@@ -389,6 +412,9 @@ def read_inputs(i: Any, p: PlayerState) -> None:
     p.gear = int(get("Gear") or 0)
     p.speed_kmh = (_num(get("Speed")) or 0.0) * 3.6
     p.rpm = _num(get("RPM")) or 0.0
+    warn = get("EngineWarnings")
+    if warn is not None:
+        p.limiter = bool(int(warn) & ENGINE_PIT_LIMITER)
     p.abs_active = bool(get("BrakeABSactive"))
     if get("LapDeltaToBestLap_OK"):
         p.delta_best = _num(get("LapDeltaToBestLap"))
@@ -449,3 +475,66 @@ def _wetness(v: Any) -> float | None:
     if not w:
         return None
     return max(0.0, min(1.0, (w - 1) / 6))
+
+
+ENGINE_PIT_LIMITER = 0x10  # irsdk_EngineWarnings: pitSpeedLimiter
+
+# iRacing Skies: 0 klar, 1 teils bewölkt, 2 überwiegend bewölkt, 3 bedeckt → Stufen wie
+# TinyPedal cloud_coverage (0 klar … 4 bedeckt, ab 5 Regen)
+_SKY = {0: 0, 1: 2, 2: 3, 3: 4}
+
+
+def _sky(v: Any, rain: float | None) -> int | None:
+    if not isinstance(v, int) or v not in _SKY:
+        return None
+    if rain is not None and rain > 0:
+        return rain_sky(rain)
+    return _SKY[v]
+
+
+def rain_sky(rain: float) -> int:
+    """Regenstärke 0–1 → Himmel-Stufe 5–10 (Schwellen wie TinyPedal ``cloud_coverage``)."""
+    for lim, k in ((0.10, 5), (0.15, 6), (0.20, 7), (0.40, 8), (0.60, 9)):
+        if rain <= lim:
+            return k
+    return 10
+
+
+def _grip(v: Any) -> str:
+    """SessionTrackRubberState (z. B. "low usage", "carry over") → Grip-Stufe."""
+    t = str(v or "").lower()
+    if not t:
+        return ""
+    if "carry" in t:
+        return "alt"
+    if "clean" in t:
+        return "gruen"
+    if "low" in t:
+        return "niedrig"
+    if "moderate" in t:
+        return "mittel"
+    if "max" in t:
+        return "voll"
+    return "hoch"
+
+
+def _incident_limit(si: dict[str, Any]) -> int | None:
+    opts = (si.get("WeekendInfo") or {}).get("WeekendOptions") or {}
+    v = opts.get("IncidentLimit")
+    return v if isinstance(v, int) and v > 0 else None
+
+
+def _sector_starts(si: dict[str, Any]) -> list[float]:
+    out = []
+    for sec in (si.get("SplitTimeInfo") or {}).get("Sectors") or []:
+        v = _num(sec.get("SectorStartPct")) if isinstance(sec, dict) else None
+        if v is not None and 0 <= v < 1:
+            out.append(v)
+    return sorted(out) if len(out) >= 2 else []
+
+
+def _lic_color(v: Any) -> str:
+    """LicColor (Zahl 0xRRGGBB) → "#rrggbb"."""
+    if isinstance(v, int) and v >= 0:
+        return f"#{v & 0xFFFFFF:06x}"
+    return ""

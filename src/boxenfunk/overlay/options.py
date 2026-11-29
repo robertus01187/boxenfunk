@@ -155,7 +155,10 @@ def changed_only(options: tuple[Opt, ...], vals: dict[str, Any]) -> dict[str, An
 # (Widget, Einstellung) → {Baustein/Auswahlwert oder None für die ganze Einstellung: Spiel}.
 # Im Einstellfenster wird es im anderen Spiel durchgestrichen.
 GAME_ONLY: dict[tuple[str, str], dict[str | None, str]] = {
-    ("standings", "spalten"): {"ve": "lmu"},
+    ("standings", "spalten"): {"ve": "lmu", "lic": "iracing"},
+    ("standings", "kopf_bausteine"): {"sof": "iracing", "hum": "iracing", "wind": "iracing"},
+    ("standings", "kopf2_bausteine"): {"sof": "iracing", "hum": "iracing", "wind": "iracing"},
+    ("relative", "lizenz"): {None: "iracing"},
     ("standings", "pit_req"): {None: "lmu"},
     ("standings", "pit_req_farbe"): {None: "lmu"},
     ("standings", "ve_ok"): {None: "lmu"},
@@ -163,8 +166,20 @@ GAME_ONLY: dict[tuple[str, str], dict[str | None, str]] = {
     ("standings", "ve_mittel"): {None: "lmu"},
     ("standings", "ve_grenze2"): {None: "lmu"},
     ("standings", "ve_knapp"): {None: "lmu"},
-    ("relative", "kopf_bausteine"): {"vecap": "lmu", "tyrewear": "lmu"},
-    ("relative", "fuss_bausteine"): {"vecap": "lmu", "tyrewear": "lmu"},
+    ("relative", "kopf_bausteine"): {
+        "vecap": "lmu",
+        "tyrewear": "lmu",
+        "sof": "iracing",
+        "hum": "iracing",
+        "wind": "iracing",
+    },
+    ("relative", "fuss_bausteine"): {
+        "vecap": "lmu",
+        "tyrewear": "lmu",
+        "sof": "iracing",
+        "hum": "iracing",
+        "wind": "iracing",
+    },
     ("relative", "pit_req"): {None: "lmu"},
     ("relative", "pit_req_farbe"): {None: "lmu"},
     ("energie", "basis"): {None: "lmu"},
@@ -179,6 +194,7 @@ GAME_ONLY: dict[tuple[str, str], dict[str | None, str]] = {
     ("inputs", "spin"): {None: "lmu"},
     ("inputs", "spin_farbe"): {None: "lmu"},
     ("inputs", "schlupf"): {None: "lmu"},
+    ("inputs", "sb_auto"): {None: "iracing"},
     ("flaggen", "flaggen"): {"pit": "lmu"},
 }
 GAME_NAMES = {"lmu": "LMU", "iracing": "iRacing"}

@@ -703,7 +703,8 @@ NOTES = {
     "inputs": "Die Bremslinie wird gelb, wenn ABS eingreift. „TC markieren“ gibt es nur in LMU. "
     "LEDs: links = linke Räder, rechts = rechte Räder, oben = vorne, unten = hinten. Rot = Rad "
     "blockiert, lila = Rad dreht durch. ABS lässt alle LEDs gelb flackern, TC blau. iRacing meldet "
-    "nur ABS, darum sind dort TC, Blockieren und Durchdrehen durchgestrichen.",
+    "nur ABS, darum sind dort TC, Blockieren und Durchdrehen durchgestrichen. Schaltblitze: "
+    "LED-Reihe oben, grün → gelb → rot mit der Drehzahl, blinkt am Schaltpunkt.",
     "energie": "Die Zahl rechts sind die Runden, die du mit dem Rest noch fahren kannst. In LMU "
     "wird der knappere Wert (VE oder Sprit) markiert. +1 Runde: so viel darfst du pro Runde "
     "verbrauchen, um eine Runde länger zu fahren. iRacing kennt keine VE, dort wird nur mit Sprit "

@@ -176,6 +176,7 @@ class Overlay(QWidget):
     moved = Signal()
     key = "overlay"
     fast = False  # True = bekommt die schnellen Eingabe-Daten (60-mal pro Sekunde)
+    default_on = True  # neue Widgets: False = erst an, wenn du sie im Startfenster einschaltest
     title = "Overlay"
     OPTIONS: tuple[options.Opt, ...] = options.common_look()  # Einstellungen („Bearbeiten“)
 

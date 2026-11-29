@@ -86,7 +86,14 @@ Spiels vergleichen. Siehst du etwas Falsches, merk dir grob die Uhrzeit oder mac
 - **Inputs:** Gas (grün) und Bremse (rot, gelb wenn ABS eingreift) der letzten 8 Sekunden, Balken,
   Gang, Tempo, Lenkrad. LED-Leisten links (linke Räder) und rechts (rechte Räder), oben vorne,
   unten hinten: rot = Rad blockiert, lila = Rad dreht durch (nur LMU). ABS lässt alle LEDs gelb
-  flackern, TC blau.
+  flackern, TC blau. **Schaltblitze** (Bearbeiten → Reiter „Schaltblitze“ → „Schaltblitze zeigen“):
+  LED-Reihe oben, grün → gelb → rot mit der Drehzahl, blinkt am Schaltpunkt, blau beim
+  Tempobegrenzer.
+- **Wetter** (ab 0.9.0, erst aus): Himmel, Grip, Luft- und Streckentemperatur, Nässe; in iRacing
+  dazu Luftfeuchte und Wind mit Kompass.
+- **Stream-Look:** Einstellungen → „Stream-Look übernehmen“. Ein Klick stellt alles wie im
+  Stream-Bild ein (Style design_4, Kopfzeilen, Lizenz, Schaltblitze, Wetter, Anordnung).
+  Einzeln geht es auch: Style „design_4“, Standings → Bearbeiten → Kopfzeile 2 usw.
 - **VE & Sprit:** Stand und Restrunden (Durchschnitt der letzten 5 sauberen Runden), der knappere
   Wert gelb markiert. Kasten „+1 Runde“: wie viel du pro Runde verbrauchen darfst, um eine Runde
   länger zu fahren, und wie viel du dafür sparen musst.
