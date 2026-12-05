@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (
 )
 
 from boxenfunk.overlay.base import Overlay
-from boxenfunk.overlay.options import Opt
+from boxenfunk.overlay.options import AUTO_BY, Opt
 
 if TYPE_CHECKING:
     from boxenfunk.overlay.controller import Controller
@@ -59,6 +59,8 @@ QLabel#chipempty { color:rgba(255,255,255,170); font-size:11px; font-weight:700;
 QLabel#chiplabel { color:#c9ced6; font-size:12px; }
 QDoubleSpinBox { background:#121417; border:1px solid #3a3f48; border-radius:4px; padding:5px 8px; }
 QLabel#sub { color:#ffb21e; font-weight:700; font-size:12px; margin-top:8px; }
+QLabel#auto { font-size:10px; font-weight:700; background:#3ddc54; color:#06240b; border-radius:3px;
+  padding:1px 5px; }
 QPushButton#swatch { min-width:46px; max-width:46px; min-height:20px; padding:2px; }
 QPushButton#tiny { padding:2px 7px; font-size:12px; }
 QFrame#prevbox { background:#16181c; border:1px solid #3a3f48; border-radius:6px; }
@@ -436,6 +438,7 @@ QCheckBox::indicator { width:18px; height:18px; border:1.5px solid #8a929e; bord
   background:#121417; }
 QCheckBox::indicator:checked { background:#4a6fb3; border-color:#4a6fb3; image:url(HAKEN); }
 QCheckBox::indicator:disabled { border-color:#4a4f58; }
+QCheckBox::indicator:checked:disabled { background:#5b616b; border-color:#5b616b; }
 QScrollArea#body { border:0; background:transparent; }
 QWidget#bodyw { background:transparent; }
 """
@@ -715,6 +718,15 @@ NOTES = {
     "flaggen": "Die Flaggen stehen als Stapel untereinander und erscheinen nur, wenn sie gerade "
     "gelten. Auf dem Bildschirm verschiebst du den ganzen Stapel. Gelb zeigt den Abstand zur "
     "Gefahr: ▲ = vor dir, ▼ = schon hinter dir. „Box angefordert“ gibt es nur in LMU.",
+    "cod": "Der Kreis ist eine Runde der Strecke, der Strich oben ist Start/Ziel. Weißer Punkt = "
+    "du jetzt, gestrichelter Kreis = wo du nach einem Stopp genau jetzt wieder rauskommst. Der "
+    "rote Bogen ist die Zeit, die der Stopp kostet, der gelbe Bereich die Unsicherheit. Die Liste "
+    "zeigt die Autos direkt davor und dahinter mit Abstand in Sekunden; schnellere Klassen sind "
+    "rot geschrieben. Der Boxenverlust wird mit jedem Stopp dazugelernt (je Strecke), bis dahin "
+    "steht „Startwert“ unten; du kannst auch einen eigenen Wert eintragen. Mit „Aus Boxenmenü "
+    "übernehmen“ holt die App Reifen- und Fahrerwechsel selbst aus deinen Boxeinstellungen "
+    "(grünes „auto“), wenn das Spiel sie verrät; iRacing verrät den Fahrerwechsel nicht, den "
+    "stellst du dort selbst ein.",
     "reifen": "Nur für LMU (iRacing liefert Reifentemperaturen nur in der Box). Kompakt: vier "
     "farbige Reifen mit Temperatur und Abnutzung, darunter auf Wunsch Wasser und Öl. Normal: "
     "ausführlich mit Ring (Rest-Gummi), Temperatur, Druck und Bremse.",
@@ -844,6 +856,7 @@ class SettingsDialog(QDialog):
 
         self.controls: dict[str, QWidget] = {}
         self.labels: dict[str, QLabel] = {}
+        self.auto_badges: dict[str, QLabel] = {}
         self.pages = CurrentStack()
         self.page_of: dict[str, int] = {}
         for i, name in enumerate(names):
@@ -934,7 +947,9 @@ class SettingsDialog(QDialog):
         notes: list[str] = []
         group = None
         extra = [SIZE_OPT] + ([WIDTH_OPT] if self.o.can_stretch_w else []) if first else []
-        for opt in [*opts, *extra]:
+        at = getattr(self.o, "size_at", None)  # Größe/Breite an der Stelle wie im Entwurf
+        seq = [*opts[:at], *extra, *opts[at:]] if at is not None else [*opts, *extra]
+        for opt in seq:
             if opt.kind == "order":
                 orders.append(opt)
                 continue
@@ -946,7 +961,22 @@ class SettingsDialog(QDialog):
             if opt.hint:
                 lb.setToolTip(opt.hint)
             self.labels[opt.key] = lb
-            pairs.append((opt, lb, w))
+            if (self.o.key, opt.key) in AUTO_BY:
+                # Grünes „auto“ hinter der Beschriftung (wie im Entwurf)
+                badge = _lab("auto", "auto")
+                badge.setToolTip("kommt automatisch aus dem Boxenmenü")
+                badge.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+                self.auto_badges[opt.key] = badge
+                box = QWidget()
+                bxl = QHBoxLayout(box)
+                bxl.setContentsMargins(0, 0, 0, 0)
+                bxl.setSpacing(5)
+                bxl.addWidget(lb)
+                bxl.addWidget(badge, 0, Qt.AlignmentFlag.AlignVCenter)
+                bxl.addStretch(1)
+                pairs.append((opt, box, w))
+            else:
+                pairs.append((opt, lb, w))
             if opt.note:
                 notes.append(opt.note)
         widgets: list[QWidget] = []
@@ -958,7 +988,7 @@ class SettingsDialog(QDialog):
                 ncol = max(1, min(3, ncol))
             items = [_lab(p, "sub") if isinstance(p, str) else p for p in pairs]
             while True:
-                grid = self._place(items, ncol)
+                grid = self._place(items, ncol, getattr(self.o, "TAB_COLS", {}).get(name))
                 # Zu breit fürs Fenster (lange Texte, größere Schrift unter Windows)? Dann eine
                 # Spalte weniger. Gemessen wird, bevor die Anordnung an ein Fenster kommt.
                 if ncol == 1 or grid.sizeHint().width() <= 1150:
@@ -995,14 +1025,20 @@ class SettingsDialog(QDialog):
         return self._group(name, widgets)
 
     @staticmethod
-    def _place(items: list, ncol: int) -> QGridLayout:
-        """Beschriftung + Bedienelement spaltenweise von oben nach unten anordnen."""
+    def _place(items: list, ncol: int, cols: tuple[int, ...] | None = None) -> QGridLayout:
+        """Beschriftung + Bedienelement spaltenweise von oben nach unten anordnen.
+
+        ``cols``: feste Anzahl je Spalte (wie im Entwurf), sonst gleichmäßig verteilt."""
         rows = math.ceil(len(items) / ncol)
+        spots = []
+        if cols and sum(cols) == len(items):
+            ncol = len(cols)
+            spots = [(c, r) for c, n in enumerate(cols) for r in range(n)]
         grid = QGridLayout()
         grid.setHorizontalSpacing(14)
         grid.setVerticalSpacing(8)
         for i, p in enumerate(items):
-            col, row = divmod(i, rows)
+            col, row = spots[i] if spots else divmod(i, rows)
             c = col * 3
             if isinstance(p, QLabel):
                 grid.addWidget(p, row, c, 1, 2)
@@ -1030,6 +1066,8 @@ class SettingsDialog(QDialog):
 
     def _setv(self, name: str, value) -> None:
         self.ctl.set_widget_opt(self.o.key, name, value, self.game, self.sit)
+        if self.auto_badges:
+            self._refresh_auto()
         self._preview_opts()
 
     def _set_size(self, k: str) -> None:
@@ -1133,6 +1171,7 @@ class SettingsDialog(QDialog):
                         not g or g == self.game,
                         f"Gibt es nur in {GAME_NAMES.get(g or '', '')}",
                     )
+        self._refresh_auto()
         for k, b in self.sim_buttons.items():
             g = only_in(self.o.key, "flaggen", k)
             ok = not g or g == self.game
@@ -1142,6 +1181,25 @@ class SettingsDialog(QDialog):
             b.setEnabled(ok)
             if not ok and b.isChecked():
                 self._sim_toggle(k, False)
+
+    def _refresh_auto(self) -> None:
+        """Grünes „auto“: der Wert kommt aus dem Boxenmenü des Spiels, das Häkchen ist dann gesperrt
+        (wie im Entwurf). Wo das Spiel es nicht verrät, bleibt es zum Selbsteinstellen."""
+        vals = self.ctl.widget_opts(self.o.key, self.game, self.sit)
+        for key, badge in self.auto_badges.items():
+            switch, games, why = AUTO_BY[(self.o.key, key)]
+            on = bool(vals.get(switch))
+            auto = on and self.game in games
+            badge.setVisible(auto)
+            w = self.controls.get(key)
+            if w is not None:
+                w.setEnabled(not auto)
+                opt = next((o for o in self.o.OPTIONS if o.key == key), None)
+                w.setToolTip(
+                    "kommt automatisch aus dem Boxenmenü"
+                    if auto
+                    else (why if on and why else (opt.hint if opt else ""))
+                )
 
     # -- Vorschau --
 

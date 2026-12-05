@@ -30,6 +30,8 @@ VARS: dict[str, tuple[int, int]] = {
     "IsReplayPlaying": (1, 1),
     "ReplayFrameNum": (2, 1),
     "FuelLevel": (4, 1),
+    "PitSvFlags": (3, 1),
+    "PitSvFuel": (4, 1),
     "LapLastLapTime": (4, 1),
     "LapBestLapTime": (4, 1),
     "Lap": (2, 1),
@@ -72,6 +74,8 @@ class FakeIRacing:
         self.session_num = 0
         self.player = player_slot
         self.fuel = 60.0
+        self.pit_flags = 0x10  # Boxenmenü: nur tanken
+        self.pit_fuel = 25.0
         self.last_lap_time = -1.0
         self.best_lap_time = -1.0
         self.si_update = 1
@@ -143,6 +147,8 @@ class FakeIRacing:
             IsOnTrack=self.on_track,
             ReplayFrameNum=int(self.t * 60),
             FuelLevel=self.fuel,
+            PitSvFlags=self.pit_flags,
+            PitSvFuel=self.pit_fuel,
             LapLastLapTime=self.last_lap_time,
             LapBestLapTime=self.best_lap_time,
             Speed=60.0,

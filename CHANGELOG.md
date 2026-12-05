@@ -2,6 +2,25 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [0.10.0] – 2026-12-05
+### Hinzugefügt
+- Neues Widget **Circle of Doom** (nach dem Entwurf): Wo komme ich raus, wenn ich jetzt an die
+  Box fahre? Oben der Platz nach dem Stopp (Klasse und gesamt, „evtl.“ mit Bereich wegen
+  Unsicherheit), darunter der Kreis (eine Runde der Strecke: weißer Punkt = du jetzt,
+  gestrichelt = du nach dem Stopp, roter Bogen = Zeit, die der Stopp kostet, gelb = Unsicherheit)
+  und/oder die Liste der Autos direkt davor und dahinter mit Abstand in Sekunden. Anzeige wählbar:
+  **Kreis + Liste, nur Kreis, nur Liste**. Erst aus, im Startfenster einschalten.
+- Einstellfenster wie im Entwurf mit den Reitern „Allgemein“ (Anzeige, Nachbarn, andere Klassen,
+  Größe, Breite, Deckkraft) und „Rechnung“ (Boxenverlust gelernt oder eigener Wert, Tanken bis,
+  Aus Boxenmenü übernehmen, Reifen- und Fahrerwechsel mit grünem „auto“, Unsicherheit).
+- Boxenverlust wird bei jedem eigenen Stopp gelernt (Durchfahrt der Boxengasse, Zeit für einen
+  vollen Tank, Reifenwechsel), je Strecke in `boxenverlust.json` neben den Einstellungen. Rechenweg
+  nach TinyPedal (Boxenausfahrt-Vorhersage der Streckenkarte). Geprüft mit der 8h-Aufnahme aus
+  Bahrain: Standzeit 40,8 s, Durchfahrt 21,9 s gemessen; vorhergesagt P14, tatsächlich P14.
+- LMU: Standzeit aus dem Boxenmenü über die Schnittstelle des Spiels (wie TinyPedal
+  `/rest/strategy/pitstop-estimate`). iRacing: Tankmenge und Reifenwechsel aus dem Boxenmenü
+  (`PitSvFuel`, `PitSvFlags`); den Fahrerwechsel verrät iRacing nicht.
+
 ## [0.9.0] – 2026-11-29
 ### Hinzugefügt
 - Neuer Style **design_4** nach Roberts Stream-Bild: fast schwarze, leicht durchsichtige Zeilen,

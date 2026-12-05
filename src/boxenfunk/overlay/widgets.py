@@ -70,6 +70,7 @@ from boxenfunk.overlay.base import (
     ov_font,
     text,
 )
+from boxenfunk.overlay.cod import DoomOverlay
 from boxenfunk.overlay.options import Opt, common_look
 from boxenfunk.overlay.style import class_color
 
@@ -4016,4 +4017,5 @@ ALL_OVERLAYS = (
     FlagsOverlay,
     TyresOverlay,
     WeatherOverlay,
+    DoomOverlay,
 )
