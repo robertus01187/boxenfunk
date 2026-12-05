@@ -68,6 +68,7 @@ WIDGET_INFO = {
     "flaggen": "Gelb, Blau, FCY, Box",
     "reifen": "Temperatur, Abnutzung, Druck",
     "wetter": "Himmel, Temperaturen, Wind, Grip",
+    "cod": "Platz nach dem Boxenstopp",
 }
 
 START_STYLE = """
@@ -276,6 +277,31 @@ class WidgetThumb(QWidget):
             p.setBrush(col)
             p.drawRoundedRect(QRectF(x0, y, 132, 23), 3, 3)
             self._txt(p, x0, y, 132, 23, s, ink, 10, Qt.AlignmentFlag.AlignHCenter, 700)
+
+    def _cod(self, p: QPainter, w, h) -> None:
+        import math
+
+        x0 = w / 2 - 70
+        self._panel(p, x0, 8, 140, 80)
+        cx, cy, r = x0 + 40, 48, 28
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(255, 255, 255, 40), 5))
+        p.drawEllipse(QPointF(cx, cy), r, r)
+        p.setPen(QPen(QColor(226, 73, 59, 110), 5))
+        p.drawArc(QRectF(cx - r, cy - r, 2 * r, 2 * r), 30 * 16, 70 * 16)
+        for f, c in ((0.1, "#1fbf4a"), (0.35, "#1fbf4a"), (0.55, "#e2493b"), (0.8, "#1fbf4a")):
+            a = f * math.tau - math.pi / 2
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(c))
+            p.drawEllipse(QPointF(cx + r * math.cos(a), cy + r * math.sin(a)), 3, 3)
+        p.setBrush(base.WHITE)
+        p.drawEllipse(QPointF(cx + r * math.cos(-0.35), cy + r * math.sin(-0.35)), 4, 4)
+        self._txt(
+            p, cx - 20, cy - 9, 40, 18, "P7", base.WHITE, 11, Qt.AlignmentFlag.AlignHCenter, 700
+        )
+        self._txt(p, x0 + 76, 22, 60, 14, "RAUS AUF", base.DIM, 8, bold=700)
+        self._txt(p, x0 + 76, 36, 60, 24, "P7", base.WHITE, 16, bold=700)
+        self._txt(p, x0 + 76, 60, 60, 14, "−2,4 s", base.WHITE, 9)
 
     def _reifen(self, p: QPainter, w, h) -> None:
         x0 = w / 2 - 50

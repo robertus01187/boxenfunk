@@ -389,6 +389,11 @@ class IRacingTranslator:
                 else None
             ),
         )
+        # Boxenmenü (PitSvFlags: 0x01–0x08 Reifen, 0x10 Tanken; PitSvFuel = Liter)
+        flags = i.get("PitSvFlags")
+        if isinstance(flags, int):
+            p.pit_menu_tyres = bool(flags & 0x0F)
+            p.pit_menu_fuel = (_num(i.get("PitSvFuel")) or 0.0) if flags & 0x10 else 0.0
         read_inputs(i, p)
         return p
 

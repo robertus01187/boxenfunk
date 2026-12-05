@@ -28,6 +28,9 @@ class LmuLiveSource:
         self._last_change = 0.0
         self._seen_running = False  # Spielzeit lief seit dem Start von Boxenfunk mindestens einmal
         self.status = "Warte auf Le Mans Ultimate …"
+        from boxenfunk.adapters.lmu.rest import PitEstimate
+
+        self._rest = PitEstimate()
 
     def poll_inputs(self, pl: PlayerState) -> bool:
         """Schneller Weg nur fürs eigene Auto (Pedale, Gang, Tempo, Delta), direkt aus dem Speicher.
@@ -96,6 +99,10 @@ class LmuLiveSource:
                     c["v"]["mFilteredSteering"] = float(t.mFilteredSteering)
                     c["v"]["mFilteredClutch"] = float(t.mFilteredClutch)
         st = to_race_state(snap)
+        # Standzeit aus dem Boxenmenü (für den Circle of Doom), im Hintergrund abgefragt
+        self._rest.start()
+        if st.player is not None:
+            st.player.pit_menu_time = self._rest.value
         self.status = f"LMU verbunden · {st.track}"
         return st
 
