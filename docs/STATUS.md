@@ -2,7 +2,7 @@
 
 > Einzige Wahrheitsquelle zwischen Threads. Am Ende jedes Threads aktualisieren.
 
-**Stand:** 2026-11-29 · **Version:** 0.9.0 (Stream-Look design_4, Schaltblitze, Widget Wetter) · **Letzter Thread:** Overlay-Design aus Screenshot nachbauen
+**Stand:** 2026-11-29 · **Version:** 0.10.0 (Widget Circle of Doom) · **Letzter Thread:** Circle of Doom einbauen
 
 ## Erledigt
 - T0 (abgenommen: exe startet beim Nutzer, Fenster erscheint): Repo-Gerüst, `pyproject.toml`, Ordnerstruktur, leere Qt-App (Statusfenster, `--version`,
@@ -48,6 +48,15 @@
   (`Overlay.default_on`). Sektoren-Widget („VS Session Best Lap“) auf Roberts Wunsch wieder entfernt: gehört zu iRacing selbst.
   Nicht gebaut: Länderflaggen (iRacing meldet das Land als Text
   `FlairName`, Flaggenbilder fehlen), „Show reference car“, Wetter-Vorhersage aus dem Entwurf.
+
+- Circle of Doom (v0.10.0, Branch `claude/project-thread-x4ifm6`): Widget `overlay/cod.py`
+  (`DoomOverlay`, Schlüssel `cod`), Rechnung `core/pitloss.py` (`PitLoss` lernt je Strecke
+  Durchfahrt/Volltank/Reifen, gespeichert in `boxenverlust.json`; `doom_view` = Platz nach dem
+  Stopp über die eigene Vergleichsrunde wie TinyPedal track_map). LMU-Standzeit aus dem
+  Boxenmenü per REST (`adapters/lmu/rest.py`, Port 6397, ungetestet live), iRacing aus
+  `PitSvFlags`/`PitSvFuel`. Einstellfenster: `AUTO_BY` (grünes „auto“), `size_at`/`TAB_COLS`
+  für die Anordnung wie im Entwurf. Nicht gebaut: Situation-Vorgaben aus dem Entwurf (Quali:
+  Tanken „nur bis Ziel“), Strafen (Drive-Through/Stop&Go).
 
 ## Entscheidungen
 | ID | Entscheidung | Status |

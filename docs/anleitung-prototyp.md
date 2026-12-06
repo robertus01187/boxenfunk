@@ -91,6 +91,10 @@ Spiels vergleichen. Siehst du etwas Falsches, merk dir grob die Uhrzeit oder mac
   Tempobegrenzer.
 - **Wetter** (ab 0.9.0, erst aus): Himmel, Grip, Luft- und Streckentemperatur, Nässe; in iRacing
   dazu Luftfeuchte und Wind mit Kompass.
+- **Circle of Doom** (ab 0.10.0, erst aus): Platz nach einem Boxenstopp genau jetzt. Kreis = eine
+  Runde der Strecke, weißer Punkt = du, gestrichelt = du nach dem Stopp. Anzeige „Kreis + Liste“,
+  „Nur Kreis“ oder „Nur Liste“. Den Boxenverlust lernt Boxenfunk bei deinen Stopps (bis dahin
+  steht unten „Startwert“), oder du trägst unter „Rechnung“ einen eigenen Wert ein.
 - **Stream-Look:** Einstellungen → „Stream-Look übernehmen“. Ein Klick stellt alles wie im
   Stream-Bild ein (Style design_4, Kopfzeilen, Lizenz, Schaltblitze, Wetter, Anordnung).
   Einzeln geht es auch: Style „design_4“, Standings → Bearbeiten → Kopfzeile 2 usw.

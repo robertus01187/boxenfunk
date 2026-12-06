@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from boxenfunk import __version__, updater
+from boxenfunk.core.pitloss import PitLoss
 from boxenfunk.core.teamcar import TeamCar, car_label
 from boxenfunk.core.tracker import SessionTracker
 from boxenfunk.overlay import options, startfenster, system
@@ -31,6 +32,7 @@ from boxenfunk.overlay.base import Overlay
 from boxenfunk.overlay.style import apply_style
 from boxenfunk.overlay.widgets import (
     DeltaOverlay,
+    DoomOverlay,
     EnergyOverlay,
     FlagsOverlay,
     FuelCalcOverlay,
@@ -116,6 +118,7 @@ DEFAULT_POS = {
     "flaggen": (0.44, 0.16),
     "reifen": (0.84, 0.72),
     "wetter": (0.72, 0.44),
+    "cod": (0.02, 0.50),
 }
 
 
@@ -182,7 +185,15 @@ class Controller(QObject):
             FlagsOverlay(sizes.get("flaggen", base)),
             TyresOverlay(sizes.get("reifen", base)),
             WeatherOverlay(sizes.get("wetter", base)),
+            DoomOverlay(sizes.get("cod", base)),
         ]
+        # Circle of Doom: Boxenverlust lernt immer mit (auch wenn das Widget aus ist), gelernte
+        # Werte je Strecke in boxenverlust.json neben den Einstellungen
+        self.pitloss_path = self.cfg_path.with_name("boxenverlust.json")
+        self.pitloss = PitLoss(load_config(self.pitloss_path))
+        cod = self._overlay("cod")
+        cod.pitloss = self.pitloss
+        cod.own_learner = False
         # Gestreckte Breite/Höhe je Widget (im Verschiebe-Modus an den Kanten ziehen)
         for o in self.overlays:
             sw, sh = self.cfg.get("strecken", {}).get(o.key, (1.0, 1.0))
@@ -813,6 +824,10 @@ class Controller(QObject):
                 self.teamcar.changed = False
                 self._save()
             self.tracker.update(st)
+            self.pitloss.update(st)
+            if self.pitloss.changed:
+                self.pitloss.changed = False
+                save_config(self.pitloss_path, self.pitloss.to_cfg())
             self._refresh_spectate_list(st)
             if self.preset_mode == "auto":
                 self._switch_preset(situation_of(st), game_of(st))

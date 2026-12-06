@@ -135,6 +135,11 @@ class PlayerState:
     gap_car_behind: float | None = None  # vom Spiel: Sekunden zum Auto direkt hinter mir
     wheel_rot: list[float] | None = None  # Raddrehzahl VL, VR, HL, HR (rad/s, nur LMU)
     input_time: float | None = None  # Spielzeit des letzten Eingabe-Messpunkts
+    # Boxenmenü des Spiels (für den Circle of Doom). LMU: geschätzte Standzeit des Spiels
+    # (REST ``/rest/strategy/pitstop-estimate``), iRacing: Tankmenge (Liter) und Reifenwechsel
+    pit_menu_time: float | None = None
+    pit_menu_fuel: float | None = None
+    pit_menu_tyres: bool | None = None
 
 
 @dataclass(slots=True)

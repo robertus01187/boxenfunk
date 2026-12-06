@@ -199,6 +199,17 @@ GAME_ONLY: dict[tuple[str, str], dict[str | None, str]] = {
 }
 GAME_NAMES = {"lmu": "LMU", "iracing": "iRacing"}
 
+# Einstellungen, die das Spiel selbst liefert, wenn ein Schalter an ist (grünes „auto“ im Entwurf):
+# (Widget, Einstellung) → (Schalter, Spiele, in denen es automatisch kommt, Hinweis sonst)
+AUTO_BY: dict[tuple[str, str], tuple[str, tuple[str, ...], str]] = {
+    ("cod", "reifen"): ("boxenmenue", ("lmu", "iracing"), ""),
+    ("cod", "fahrer"): (
+        "boxenmenue",
+        ("lmu",),
+        "iRacing verrät den Fahrerwechsel nicht, bitte selbst einstellen",
+    ),
+}
+
 
 def only_in(widget: str, opt_key: str, choice: str | None = None) -> str | None:
     """Spiel, in dem es diese Einstellung bzw. diesen Baustein nur gibt (sonst ``None``)."""
