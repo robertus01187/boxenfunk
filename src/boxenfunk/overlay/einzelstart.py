@@ -19,7 +19,9 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 SHOW = b"zeigen"  # Doppelklick: Fenster nach vorn holen
 QUIET = b"still"  # Autostart: nur prüfen, ob schon eins läuft
 ANSWER = b"ok"
-WAIT_MS = 3000
+# Verbunden heißt schon: da läuft eins. Es kann nur gerade beschäftigt sein (z. B. beim Start),
+# deshalb lange auf die Antwort warten. Erst danach gilt es als abgestürzt.
+WAIT_MS = 10_000
 
 
 def server_name() -> str:
