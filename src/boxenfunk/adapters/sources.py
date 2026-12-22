@@ -7,12 +7,15 @@ einen eigenen Leser hat, dahinter aber dieselben Widgets).
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Iterator
 from pathlib import Path
 
 from boxenfunk.adapters.lmu.translate import speed_kmh, to_race_state
 from boxenfunk.model.race_state import PlayerState, RaceState
+
+log = logging.getLogger(__name__)
 
 STALE_AFTER = 10.0  # s ohne laufende Spielzeit: als „Spiel läuft nicht“ werten
 
@@ -111,10 +114,10 @@ class IRacingLiveSource:
     """Liest die Live-Daten von iRacing (iRacing SDK über ``pyirsdk``, nur lesend)."""
 
     def __init__(self, src=None) -> None:
-        from boxenfunk.adapters.iracing.sdk import IRacingSource
+        from boxenfunk.adapters.iracing.sdk import IRacingSource, make_overlay_irsdk
         from boxenfunk.adapters.iracing.translate import IRacingTranslator
 
-        self._src = src if src is not None else IRacingSource()
+        self._src = src if src is not None else IRacingSource(make_overlay_irsdk())
         self._tr = IRacingTranslator()
         self._last_tick: int | None = None
         self._last_change = 0.0
@@ -213,6 +216,7 @@ class AutoLiveSource:
             except Exception:
                 self._ir = None
         self.sim: str | None = None
+        self._errors: dict[str, str] = {}  # letzter gemeldeter Fehler je Spiel
         self.status = "Warte auf LMU oder iRacing …"
 
     def _sources(self):
@@ -233,8 +237,16 @@ class AutoLiveSource:
         for name, src in self._sources():
             try:
                 st = src.poll()
-            except Exception:
+                self._errors.pop(name, None)
+            except Exception as e:
                 st = None
+                # Nicht still verschlucken: einmal je Fehler ins Protokoll und in den Status
+                msg = f"{type(e).__name__}: {e}"
+                if self._errors.get(name) != msg:
+                    self._errors[name] = msg
+                    log.exception("Fehler beim Lesen von %s", name)
+                waiting.append(f"Fehler beim Lesen von {name} ({msg})")
+                continue
             if st is not None:
                 self.sim = name
                 self.status = src.status

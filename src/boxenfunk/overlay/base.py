@@ -6,6 +6,7 @@ sie einen gestrichelten Rahmen und lassen sich mit der Maus ziehen.
 
 from __future__ import annotations
 
+import logging
 import time
 from pathlib import Path
 
@@ -17,6 +18,8 @@ from boxenfunk.core.tracker import SessionTracker
 from boxenfunk.model.race_state import RaceState
 from boxenfunk.overlay import options
 from boxenfunk.overlay.anim import Draw, RowAnimator
+
+log = logging.getLogger(__name__)
 
 FONT_DIR = Path(__file__).with_name("fonts")
 # Schriften je Style (alle OFL-Lizenz, siehe fonts/OFL.txt): Stamm -> Dateien
@@ -187,6 +190,7 @@ class Overlay(QWidget):
         self.state: RaceState | None = None
         self.tracker: SessionTracker | None = None
         self._locked = True
+        self._paint_error = ""  # letzter gemeldeter Zeichenfehler
         self._drag_from: QPoint | None = None
         self._resize_from: tuple[QPoint, float, int] | None = None
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -420,15 +424,30 @@ class Overlay(QWidget):
         return 200 * self.scale, 100 * self.scale
 
     def paintEvent(self, _e) -> None:  # noqa: N802
+        # p.end() muss immer laufen: ein offener Painter kann das ganze Programm beenden
         p = QPainter(self)
+        try:
+            self._paint(p)
+            self._paint_error = ""
+        except Exception as e:
+            msg = f"{type(e).__name__}: {e}"
+            if msg != self._paint_error:  # nicht 60-mal pro Sekunde dasselbe schreiben
+                self._paint_error = msg
+                log.exception("Widget „%s“ konnte nicht gezeichnet werden", self.title)
+        finally:
+            p.end()
+
+    def _paint(self, p: QPainter) -> None:
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         prev = set_font_override(self.opts.get("schrift"), bool(self.opts.get("schmal")))
         try:
             if self.state is not None and self.tracker is not None:
                 p.save()
-                self.paint_overlay(p)
-                p.restore()
+                try:
+                    self.paint_overlay(p)
+                finally:
+                    p.restore()
                 self._anim_kick()
             else:
                 self.paint_placeholder(p)
@@ -450,7 +469,6 @@ class Overlay(QWidget):
                 Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom,
                 self.title,
             )
-        p.end()
 
     def paint_placeholder(self, p: QPainter) -> None:
         if self._locked:

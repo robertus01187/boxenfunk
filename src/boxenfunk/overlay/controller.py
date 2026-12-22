@@ -6,15 +6,18 @@ Startfenster (vereinfacht nach dem Muster „Grundriss A“): Status, Widgets an
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
+import logging
 import os
+import shutil
 import sys
 import threading
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QObject, Qt, QTimer, QUrl
+from PySide6.QtCore import QObject, QPoint, QRect, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
     QApplication,
@@ -43,6 +46,8 @@ from boxenfunk.overlay.widgets import (
     TyresOverlay,
     WeatherOverlay,
 )
+
+log = logging.getLogger(__name__)
 
 # Voreinstellungen je Spielsituation: welche Widgets an sind, Position, Größe und Form
 # und je Spiel (LMU, iRacing) eigene Einstellungen der Widgets („Bearbeiten“), wie im Entwurf.
@@ -129,25 +134,69 @@ def app_dir() -> Path:
     return Path.cwd()
 
 
+def on_screen(rect: QRect, screens: list[QRect], margin: int = 40) -> QPoint:
+    """Platz für ein Widget, das man auch sieht.
+
+    Liegt es mit mindestens ``margin`` Pixeln auf einem Bildschirm, bleibt es dort. Sonst (Monitor
+    abgesteckt, Auflösung kleiner) rückt es an die nächste Stelle des ersten Bildschirms."""
+    for s in screens:
+        seen = s.intersected(rect)
+        if seen.width() >= min(margin, rect.width()) and seen.height() >= min(
+            margin, rect.height()
+        ):
+            return rect.topLeft()
+    if not screens:
+        return rect.topLeft()
+    s = screens[0]
+    x = min(max(rect.x(), s.x()), max(s.x(), s.x() + s.width() - rect.width()))
+    y = min(max(rect.y(), s.y()), max(s.y(), s.y() + s.height() - rect.height()))
+    return QPoint(x, y)
+
+
 def config_path() -> Path:
     base = os.environ.get("APPDATA")
     root = Path(base) / "Boxenfunk" if base else Path.home() / ".config" / "boxenfunk"
     return root / "prototyp.json"
 
 
-def load_config(path: Path) -> dict[str, Any]:
+def _backup_path(path: Path) -> Path:
+    return path.with_name(f"{path.stem}.sicher{path.suffix}")
+
+
+def _read_json(path: Path) -> dict[str, Any] | None:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def load_config(path: Path) -> dict[str, Any]:
+    """Einstellungen laden. Ist die Datei beschädigt, gilt die Sicherung vom letzten Start."""
+    data = _read_json(path)
+    backup = _backup_path(path)
+    if data is not None:
+        with contextlib.suppress(OSError):
+            shutil.copyfile(path, backup)
+        return data
+    if not path.exists():
         return {}
+    log.error("%s ist beschädigt, nehme die Sicherung", path.name)
+    with contextlib.suppress(OSError):
+        shutil.copyfile(path, path.with_name(f"{path.stem}.kaputt{path.suffix}"))
+    return _read_json(backup) or {}
 
 
 def save_config(path: Path, cfg: dict[str, Any]) -> None:
+    """Erst in eine zweite Datei schreiben, dann austauschen: Stürzt der PC mittendrin ab,
+    bleiben die alten Einstellungen ganz."""
+    tmp = path.with_name(path.name + ".neu")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
-    except OSError:
-        pass
+        tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError as e:
+        log.warning("Einstellungen nicht gespeichert (%s): %s", path.name, e)
 
 
 class Controller(QObject):
@@ -212,6 +261,8 @@ class Controller(QObject):
         self.enabled = {
             o.key: self.cfg.get("an", {}).get(o.key, o.default_on) for o in self.overlays
         }
+        self._parked: dict[str, tuple[list[int], QPoint]] = {}  # siehe _move_visible
+        self._last_errors: dict[str, str] = {}
         self._demo = None  # Beispielrennen für die Vorschau, erst beim ersten Öffnen
         self.has_data = False
         self._place_overlays()
@@ -266,14 +317,43 @@ class Controller(QObject):
         saved = self.cfg.get("positionen", {})
         for o in self.overlays:
             o.relayout()
-            if o.key in saved:
-                x, y = saved[o.key]
-            elif geo is not None:
-                fx, fy = DEFAULT_POS.get(o.key, (0.1, 0.1))
-                x, y = geo.x() + int(geo.width() * fx), geo.y() + int(geo.height() * fy)
-            else:
-                x, y = 100, 100
-            o.move(int(x), int(y))
+            x, y = saved[o.key] if o.key in saved else self._default_pos(o.key, geo)
+            self._move_visible(o, int(x), int(y))
+
+    @staticmethod
+    def _default_pos(key: str, geo: QRect | None) -> tuple[int, int]:
+        if geo is None:
+            return 100, 100
+        fx, fy = DEFAULT_POS.get(key, (0.1, 0.1))
+        return geo.x() + int(geo.width() * fx), geo.y() + int(geo.height() * fy)
+
+    def _move_visible(self, o: Overlay, x: int, y: int) -> None:
+        """Widget verschieben, aber nie dorthin, wo gerade kein Bildschirm ist.
+
+        Der gewünschte Platz bleibt gemerkt: Ist der zweite Monitor nur heute aus, steht das
+        Widget beim nächsten Mal wieder dort (außer du verschiebst es inzwischen)."""
+        prim = QGuiApplication.primaryScreen()
+        screens = sorted(QGuiApplication.screens(), key=lambda s: s is not prim)
+        pt = on_screen(QRect(x, y, o.width(), o.height()), [s.availableGeometry() for s in screens])
+        o.move(pt)
+        if (pt.x(), pt.y()) == (x, y):
+            self._parked.pop(o.key, None)
+        else:
+            self._parked[o.key] = ([x, y], pt)
+
+    def _pos_of(self, o: Overlay) -> list[int]:
+        wanted, shown = self._parked.get(o.key, (None, None))
+        return list(wanted) if wanted is not None and shown == o.pos() else [o.x(), o.y()]
+
+    def reset_positions(self) -> None:
+        """Alle Widgets der aktiven Voreinstellung zurück an ihren Startplatz, normale Größe."""
+        screen = QGuiApplication.primaryScreen()
+        geo = screen.availableGeometry() if screen else None
+        for o in self.overlays:
+            o.set_scale(1.0)
+            o.set_stretch(1.0, 1.0)
+            self._move_visible(o, *self._default_pos(o.key, geo))
+        self._save()
 
     def _build_window(self) -> QWidget:
         """Startfenster (overlay/startfenster.py) bauen und mit dem Stand füllen."""
@@ -627,7 +707,7 @@ class Controller(QObject):
     def _current_layout(self) -> dict:
         return {
             "an": dict(self.enabled),
-            "positionen": {o.key: [o.x(), o.y()] for o in self.overlays},
+            "positionen": {o.key: self._pos_of(o) for o in self.overlays},
             "skalen": {o.key: o.scale for o in self.overlays},
             "strecken": {o.key: [o.stretch_w, o.stretch_h] for o in self.overlays},
         }
@@ -647,7 +727,7 @@ class Controller(QObject):
             o.set_stretch(float(sw), float(sh))
             if o.key in pr.get("positionen", {}):
                 x, y = pr["positionen"][o.key]
-                o.move(int(x), int(y))
+                self._move_visible(o, int(x), int(y))
             self.enabled[o.key] = bool(pr.get("an", {}).get(o.key, self.enabled[o.key]))
         for k, cb in getattr(self, "checks", {}).items():
             cb.blockSignals(True)
@@ -782,7 +862,7 @@ class Controller(QObject):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.logo_dir)))
 
     def _save(self) -> None:
-        self.cfg["positionen"] = {o.key: [o.x(), o.y()] for o in self.overlays}
+        self.cfg["positionen"] = {o.key: self._pos_of(o) for o in self.overlays}
         self.cfg["skalen"] = {o.key: o.scale for o in self.overlays}
         self.cfg["strecken"] = {o.key: [o.stretch_w, o.stretch_h] for o in self.overlays}
         self.cfg["an"] = dict(self.enabled)
@@ -812,22 +892,46 @@ class Controller(QObject):
 
     # -- Datenschleife --
 
+    def _guard(self, what: str, fn, *args) -> bool:
+        """``fn`` ausführen. Ein Fehler darin hält den Rest nicht auf, er landet im Protokoll
+        (dieselbe Meldung nur einmal, die Schleife läuft zehnmal pro Sekunde)."""
+        try:
+            fn(*args)
+        except Exception as e:
+            msg = f"{type(e).__name__}: {e}"
+            if self._last_errors.get(what) != msg:
+                self._last_errors[what] = msg
+                log.exception("Fehler in „%s“", what)
+            return False
+        self._last_errors.pop(what, None)
+        return True
+
+    def _update_state(self, st) -> None:
+        self.teamcar.apply(st)
+        if self.teamcar.changed:
+            self.teamcar.changed = False
+            self._save()
+        self.tracker.update(st)
+
+    def _update_pitloss(self, st) -> None:
+        self.pitloss.update(st)
+        if self.pitloss.changed:
+            self.pitloss.changed = False
+            save_config(self.pitloss_path, self.pitloss.to_cfg())
+
     def tick(self) -> None:
+        st, failed = None, ""
         try:
             st = self.source.poll()
+            self._last_errors.pop("Lesen", None)
         except Exception as e:  # Overlay soll bei Lesefehlern nicht abstürzen
-            st = None
-            self.status.setText(f"Fehler beim Lesen: {e}")
+            failed = f"Fehler beim Lesen: {e}"
+            if self._last_errors.get("Lesen") != failed:
+                self._last_errors["Lesen"] = failed
+                log.exception("Fehler beim Lesen der Spieldaten")
         if st is not None:
-            st = self.teamcar.apply(st)
-            if self.teamcar.changed:
-                self.teamcar.changed = False
-                self._save()
-            self.tracker.update(st)
-            self.pitloss.update(st)
-            if self.pitloss.changed:
-                self.pitloss.changed = False
-                save_config(self.pitloss_path, self.pitloss.to_cfg())
+            self._guard("Auswertung", self._update_state, st)
+            self._guard("Boxenverlust", self._update_pitloss, st)
             self._refresh_spectate_list(st)
             if self.preset_mode == "auto":
                 self._switch_preset(situation_of(st), game_of(st))
@@ -837,9 +941,9 @@ class Controller(QObject):
         self.has_data = st is not None
         for o in self.overlays:
             if self.enabled[o.key]:
-                o.set_data(st, self.tracker if st is not None else None)
+                self._guard(o.title, o.set_data, st, self.tracker if st is not None else None)
         self._refresh_visibility()
-        self.status.setText(getattr(self.source, "status", ""))
+        self.status.setText(failed or getattr(self.source, "status", ""))
         self._update_game_label(st)
         if self.recording.running:
             self.rec_label.setText(self.recording.status())
@@ -862,12 +966,25 @@ class Controller(QObject):
             return
         for o in self.overlays:
             if o.fast and self.enabled[o.key] and o.isVisible():
-                o.on_data()
+                self._guard(o.title, o.on_data)
                 o.update()
 
     def show(self) -> None:
         self.window.show()
         self._refresh_visibility()
+
+    def bring_to_front(self) -> None:
+        """Startfenster zeigen (Symbol neben der Uhr, zweiter Start von Boxenfunk)."""
+        w = self.window
+        w.setWindowState(w.windowState() & ~Qt.WindowState.WindowMinimized)
+        w.show()
+        w.raise_()
+        w.activateWindow()
+
+    def _open_log(self) -> None:
+        """Ordner mit Einstellungen und Fehlerprotokoll öffnen."""
+        self.cfg_path.parent.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.cfg_path.parent)))
 
     # -- Aufnahme (eingebauter LMU-Recorder) --
 

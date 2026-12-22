@@ -971,7 +971,7 @@ class StandingsOverlay(Overlay):
         return 26 * self.scale
 
     def _cols(self) -> list[tuple[str, float]]:
-        show_ve = self.state is None or any(c.energy is not None for c in self.state.cars[:1])
+        show_ve = self.state is None or any(c.energy is not None for c in self.state.cars)
         # Trend-Spalten wachsen mit den gefahrenen Runden (1, 2, dann 3)
         n_trend = max(
             (len(r.trend) for _, rows in getattr(self, "_blocks", []) for r in rows), default=0

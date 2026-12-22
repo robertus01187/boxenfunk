@@ -41,6 +41,7 @@ boxenfunk-iracing-recorder = "boxenfunk.recorder.iracing_recorder:main"
 packages = ["src/boxenfunk"]
 
 [tool.pytest.ini_options]
+markers = ["mit_fehler: Test löst absichtlich einen Fehler aus"]
 testpaths = ["tests"]
 addopts = "-ra"
 qt_api = "pyside6"

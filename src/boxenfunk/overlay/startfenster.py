@@ -553,7 +553,7 @@ def _widgets_page(ctl: Controller) -> QWidget:
             "hinter dem Spiel. „Overlay verschieben“ drücken, Widgets mit der Maus ziehen und an der "
             "gelben Ecke unten rechts größer oder kleiner ziehen. Spaltenbreiten der Standings: im "
             "Verschiebe-Modus auf den Bleistift oben rechts klicken. Dieses Fenster schließen = "
-            "Boxenfunk beenden."
+            "Boxenfunk beenden; verkleinern lässt es weiterlaufen."
         )
     )
     lay.addStretch(1)
@@ -699,13 +699,28 @@ def _settings_page(ctl: Controller) -> QWidget:
     ctl.auto_update_cb.setChecked(bool(ctl.cfg.get("update_auto", True)))
     ctl.auto_update_cb.toggled.connect(ctl._set_auto_update)
     gl.addWidget(ctl.auto_update_cb)
-    ctl.autostart_cb = QCheckBox("Mit Windows starten (wartet im Hintergrund auf LMU)")
+    ctl.autostart_cb = QCheckBox(
+        "Mit Windows starten (wartet unsichtbar auf dein Spiel, Symbol neben der Uhr)"
+    )
     ctl.autostart_cb.setChecked(system.autostart_enabled())
     ctl.autostart_cb.setEnabled(system.autostart_possible())
     if not system.autostart_possible():
         ctl.autostart_cb.setToolTip("Geht nur mit der Boxenfunk.exe unter Windows.")
     ctl.autostart_cb.toggled.connect(ctl._set_autostart)
     gl.addWidget(ctl.autostart_cb)
+    row = QHBoxLayout()
+    b = QPushButton("Widget-Positionen zurücksetzen")
+    b.setToolTip(
+        "Stellt alle Widgets der gerade aktiven Voreinstellung wieder an ihren Startplatz und auf "
+        "normale Größe, z. B. wenn du eins nicht mehr findest."
+    )
+    b.clicked.connect(ctl.reset_positions)
+    row.addWidget(b, 1)
+    b = QPushButton("Fehlerprotokoll öffnen")
+    b.setToolTip("Öffnet den Ordner mit boxenfunk.log. Die Datei hilft bei der Fehlersuche.")
+    b.clicked.connect(ctl._open_log)
+    row.addWidget(b)
+    gl.addLayout(row)
     gl.addWidget(
         _hint(
             "Im Logo-Ordner liegen deine Herstellerlogos, eine Datei pro Marke (z. B. porsche.png)."

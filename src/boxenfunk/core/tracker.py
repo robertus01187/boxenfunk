@@ -224,6 +224,7 @@ class SessionTracker:
             return []
         lap_t = me.est_lap_time or me.best_lap or 120.0
         L = st.track_length
+        race = st.session_kind == SessionKind.RENNEN
         entries = []
         for car in st.cars:
             if car.car_id == me.car_id:
@@ -239,8 +240,9 @@ class SessionTracker:
                 gap = -d / L * lap_t
             my_total = me.laps + me.lap_dist / L
             their_total = car.laps + car.lap_dist / L
-            # Ganze Runden Unterschied, Streckenabstand herausgerechnet
-            lap_diff = round(their_total - my_total - d / L)
+            # Ganze Runden Unterschied, Streckenabstand herausgerechnet. Nur im Rennen: in
+            # Training und Quali sagt die Rundenzahl nichts (so macht es auch TinyPedal)
+            lap_diff = round(their_total - my_total - d / L) if race else 0
             entries.append(RelativeEntry(car, gap, lap_diff))
         entries.sort(key=lambda e: e.gap)
         idx = next(i for i, e in enumerate(entries) if e.car.car_id == me.car_id)

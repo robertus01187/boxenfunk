@@ -37,7 +37,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--hintergrund",
         action="store_true",
-        help="Startfenster nur verkleinert öffnen (Autostart mit Windows)",
+        help="Ohne Startfenster starten, nur Symbol neben der Uhr (Autostart mit Windows)",
     )
     parser.add_argument("--einstellungen", metavar="DATEI", help="Andere Einstellungsdatei nutzen")
     return parser.parse_args(argv)
@@ -51,11 +51,24 @@ def main(argv: list[str] | None = None) -> int:
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
-    from boxenfunk.overlay.controller import Controller, make_source
+    from boxenfunk.overlay import protokoll
+    from boxenfunk.overlay.controller import Controller, config_path, make_source
+    from boxenfunk.overlay.einzelstart import SingleInstance
+    from boxenfunk.overlay.tray import Tray, app_icon
 
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
+
+    # Nur einmal laufen. Ausgenommen: Entwickeln und Testen (Aufnahme, eigene Datei, Selbstende)
+    normal = not (args.abspielen or args.einstellungen or args.quit_after)
+    single = SingleInstance()
+    if normal:
+        if single.other_is_running(show=not args.hintergrund):
+            return 0
+        single.listen()
+        protokoll.setup(config_path().parent)
+    app.setWindowIcon(app_icon())
 
     source = make_source(args.abspielen, args.tempo, args.ab_rennen)
     ctl = Controller(
@@ -64,8 +77,15 @@ def main(argv: list[str] | None = None) -> int:
         check_updates=args.quit_after == 0,
     )
     app.aboutToQuit.connect(ctl.close)
-    ctl.show()
-    if args.hintergrund:
+    app.aboutToQuit.connect(single.close)
+    single.show_requested.connect(ctl.bring_to_front)
+    if Tray.available():
+        ctl.tray = Tray(ctl)
+        ctl.tray.show()
+        app.aboutToQuit.connect(ctl.tray.hide)
+    if not args.hintergrund:
+        ctl.show()
+    elif not Tray.available():  # ohne Symbol neben der Uhr käme man sonst nicht mehr ans Fenster
         ctl.window.showMinimized()
 
     if args.quit_after > 0:
