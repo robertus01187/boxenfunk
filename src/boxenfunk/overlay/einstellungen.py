@@ -727,6 +727,13 @@ NOTES = {
     "übernehmen“ holt die App Reifen- und Fahrerwechsel selbst aus deinen Boxeinstellungen "
     "(grünes „auto“), wenn das Spiel sie verrät; iRacing verrät den Fahrerwechsel nicht, den "
     "stellst du dort selbst ein.",
+    "strategie": "Hier geht es um den Plan: wann rein, was passiert beim Stopp, wo komme ich raus. "
+    "In der Zeitleiste sind gefahrene Stints dunkler, geplante gestreift, der weiße Strich ist "
+    "„jetzt“ und der grüne Rahmen das Boxenfenster. Das Fenster endet mit der letzten Runde, die "
+    "VE und Sprit noch sicher schaffen, und beginnt so früh, dass kein zusätzlicher Stopp nötig "
+    "wird. Fahrerwechsel erkennt die App selbst am Namen des Fahrers im Auto; wer am wenigsten "
+    "gefahren ist, wird als Nächster eingeplant. Der Platz nach dem Stopp geht von den Abständen "
+    "aus, wie sie gerade sind. In LMU rechnet das Widget auch weiter, wenn ein Teamkollege fährt.",
     "reifen": "Nur für LMU (iRacing liefert Reifentemperaturen nur in der Box). Kompakt: vier "
     "farbige Reifen mit Temperatur und Abnutzung, darunter auf Wunsch Wasser und Öl. Normal: "
     "ausführlich mit Ring (Rest-Gummi), Temperatur, Druck und Bremse.",
@@ -1297,6 +1304,8 @@ class SettingsDialog(QDialog):
             demo.tick(0.1)
         if self.o.key == "delta" and self.preview.state is not demo.state:
             self._warm_delta(demo)
+        if hasattr(self.preview, "preview_setup") and self.preview.state is not demo.state:
+            self.preview.preview_setup(demo.state)
         self.pane.message = self._message()
         if self.pane.message:
             self.pane.set_pixmap(None)

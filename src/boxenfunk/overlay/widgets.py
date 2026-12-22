@@ -72,6 +72,7 @@ from boxenfunk.overlay.base import (
 )
 from boxenfunk.overlay.cod import DoomOverlay
 from boxenfunk.overlay.options import Opt, common_look
+from boxenfunk.overlay.strategie import StrategyOverlay
 from boxenfunk.overlay.style import class_color
 
 # --- Herstellerlogos ---------------------------------------------------------
@@ -4018,4 +4019,5 @@ ALL_OVERLAYS = (
     TyresOverlay,
     WeatherOverlay,
     DoomOverlay,
+    StrategyOverlay,
 )

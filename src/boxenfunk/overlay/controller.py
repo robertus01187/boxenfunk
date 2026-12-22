@@ -43,9 +43,11 @@ from boxenfunk.overlay.widgets import (
     Logos,
     RelativeOverlay,
     StandingsOverlay,
+    StrategyOverlay,
     TyresOverlay,
     WeatherOverlay,
 )
+from boxenfunk.strategy.stints import StintLog
 
 log = logging.getLogger(__name__)
 
@@ -124,6 +126,7 @@ DEFAULT_POS = {
     "reifen": (0.84, 0.72),
     "wetter": (0.72, 0.44),
     "cod": (0.02, 0.50),
+    "strategie": (0.36, 0.58),
 }
 
 
@@ -235,6 +238,7 @@ class Controller(QObject):
             TyresOverlay(sizes.get("reifen", base)),
             WeatherOverlay(sizes.get("wetter", base)),
             DoomOverlay(sizes.get("cod", base)),
+            StrategyOverlay(sizes.get("strategie", base)),
         ]
         # Circle of Doom: Boxenverlust lernt immer mit (auch wenn das Widget aus ist), gelernte
         # Werte je Strecke in boxenverlust.json neben den Einstellungen
@@ -243,6 +247,11 @@ class Controller(QObject):
         cod = self._overlay("cod")
         cod.pitloss = self.pitloss
         cod.own_learner = False
+        # Strategie: die Stint-Liste läuft ebenfalls immer mit und übersteht einen Neustart
+        self.stints_path = self.cfg_path.with_name("stints.json")
+        self.stints = StintLog.from_cfg(load_config(self.stints_path))
+        strat = self._overlay("strategie")
+        strat.pitloss, strat.log, strat.own_learner = self.pitloss, self.stints, False
         # Gestreckte Breite/Höhe je Widget (im Verschiebe-Modus an den Kanten ziehen)
         for o in self.overlays:
             sw, sh = self.cfg.get("strecken", {}).get(o.key, (1.0, 1.0))
@@ -919,6 +928,12 @@ class Controller(QObject):
             self.pitloss.changed = False
             save_config(self.pitloss_path, self.pitloss.to_cfg())
 
+    def _update_stints(self, st) -> None:
+        self.stints.update(st)
+        if self.stints.changed:
+            self.stints.changed = False
+            save_config(self.stints_path, self.stints.to_cfg())
+
     def tick(self) -> None:
         st, failed = None, ""
         try:
@@ -932,6 +947,7 @@ class Controller(QObject):
         if st is not None:
             self._guard("Auswertung", self._update_state, st)
             self._guard("Boxenverlust", self._update_pitloss, st)
+            self._guard("Stints", self._update_stints, st)
             self._refresh_spectate_list(st)
             if self.preset_mode == "auto":
                 self._switch_preset(situation_of(st), game_of(st))

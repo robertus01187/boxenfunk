@@ -69,6 +69,7 @@ WIDGET_INFO = {
     "reifen": "Temperatur, Abnutzung, Druck",
     "wetter": "Himmel, Temperaturen, Wind, Grip",
     "cod": "Platz nach dem Boxenstopp",
+    "strategie": "Boxenfenster, Stopps, Fahrerplan",
 }
 
 START_STYLE = """
@@ -302,6 +303,33 @@ class WidgetThumb(QWidget):
         self._txt(p, x0 + 76, 22, 60, 14, "RAUS AUF", base.DIM, 8, bold=700)
         self._txt(p, x0 + 76, 36, 60, 24, "P7", base.WHITE, 16, bold=700)
         self._txt(p, x0 + 76, 60, 60, 14, "−2,4 s", base.WHITE, 9)
+
+    def _strategie(self, p: QPainter, w, h) -> None:
+        x0 = w / 2 - 78
+        self._panel(p, x0, 12, 156, 72)
+        stints = (
+            ("#4fc3f7", 38, 130),
+            ("#ffb21e", 38, 255),
+            ("#b388ff", 36, 110),
+            ("#4fc3f7", 32, 110),
+        )
+        x = x0 + 6
+        for c, bw, a in stints:
+            col = QColor(c)
+            col.setAlpha(a)
+            p.fillRect(QRectF(x, 18, bw - 1, 13), col)
+            x += bw
+        p.fillRect(QRectF(x0 + 62, 17, 2, 15), base.WHITE)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor("#3ddc54"), 1.5))
+        p.drawRect(QRectF(x0 + 72, 18, 12, 13))
+        self._txt(p, x0 + 6, 36, 80, 14, "STOPP", base.DIM, 8)
+        r = Qt.AlignmentFlag.AlignRight
+        self._txt(p, x0, 35, 150, 16, "Runde 23–26", QColor("#3ddc54"), 11, r, 700)
+        self._txt(p, x0 + 6, 52, 80, 14, "STANDZEIT", base.DIM, 8)
+        self._txt(p, x0, 52, 150, 14, "≈ 52 s", base.WHITE, 10, r, 700)
+        self._txt(p, x0 + 6, 67, 80, 14, "DANACH", base.DIM, 8)
+        self._txt(p, x0, 67, 150, 14, "P11", base.WHITE, 10, r, 700)
 
     def _reifen(self, p: QPainter, w, h) -> None:
         x0 = w / 2 - 50
