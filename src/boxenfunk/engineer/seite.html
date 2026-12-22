@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; img-src data:">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boxenfunk Renningenieur</title>
+<style>
+/*SCHRIFT*/
+:root{
+  --bg:#15171b;--panel:#1d2026;--panel2:#232730;--line:#2e333d;--txt:#e9edf3;--dim:#9aa3b2;--mute:#6f7889;
+  --acc:#4a6fb3;--amb:#ffb21e;--good:#3ddc54;--bad:#ff5a4a;
+  --d0:#2596cc;--d1:#c48014;--d2:#9b70f0;
+  --ui:"Segoe UI",Roboto,system-ui,sans-serif;--ov:"Exo 2","Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 var(--ui)}
+.wrap{max-width:1280px;margin:0 auto;padding:16px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:12px 16px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.brand{display:flex;align-items:center;gap:8px;font:700 17px var(--ov);letter-spacing:.04em}
+.brand b{color:var(--amb)}
+.live{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--dim)}
+.live i{width:9px;height:9px;border-radius:50%;background:var(--good);box-shadow:0 0 0 3px #3ddc5433}
+.hstats{display:flex;flex-wrap:wrap;gap:6px 22px;margin-left:auto;font-family:var(--ov)}
+.hstats div{display:flex;flex-direction:column}
+.hstats span{font:600 11px var(--ui);color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
+.hstats b{font-size:19px;font-weight:700}
+.prog{height:6px;border-radius:3px;background:#ffffff14;margin-top:4px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--acc)}
+nav{display:flex;gap:4px;margin:14px 0;flex-wrap:wrap}
+nav a{color:var(--dim);text-decoration:none;padding:6px 12px;border-radius:5px;font-weight:600;font-size:13px;background:var(--panel)}
+nav a:hover{color:var(--txt);background:var(--panel2)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:14px}
+h2{margin:0 0 4px;font:700 17px var(--ov);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sub{color:var(--dim);font-size:13px;margin:0 0 14px}
+.tag{font:600 11px var(--ui);color:var(--amb);border:1px solid #ffb21e66;border-radius:3px;padding:1px 6px;text-transform:uppercase;letter-spacing:.04em}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media (max-width:900px){.grid2,.grid3{grid-template-columns:1fr}}
+.drv{background:var(--panel2);border-radius:6px;padding:12px 14px;border-left:4px solid var(--c);display:flex;flex-direction:column;gap:6px}
+.drv .n{display:flex;justify-content:space-between;align-items:baseline;font:700 16px var(--ov)}
+.drv .n small{font:600 12px var(--ui);color:var(--dim)}
+.drv .kv{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13px}
+.drv .kv span:nth-child(odd){color:var(--dim)}
+.drv .kv b{font-family:var(--ov);text-align:right}
+.tl{position:relative;display:flex;height:42px;border-radius:5px;overflow:hidden;gap:2px;background:#ffffff0a}
+.tl .s{display:flex;flex-direction:column;justify-content:center;align-items:center;font:700 12px var(--ov);color:#fff;min-width:0;overflow:hidden;white-space:nowrap;cursor:default;line-height:1.15}
+.tl .s small{font:500 11px var(--ui);opacity:.85}
+.tl .s.plan{background-image:repeating-linear-gradient(135deg,#0000 0 6px,#00000040 6px 12px);opacity:.6}
+.tl .now{position:absolute;top:0;bottom:0;width:3px;background:#fff;box-shadow:0 0 0 1px #000a}
+.ticks{display:flex;justify-content:space-between;color:var(--mute);font-size:12px;margin-top:4px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--dim);margin-top:10px}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart .ax{fill:var(--mute);font:12px var(--ui)}
+.chart .grid{stroke:#ffffff12}
+.tip{position:absolute;pointer-events:none;background:#0d0f12f2;border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:12.5px;white-space:nowrap;z-index:5;display:none;box-shadow:0 6px 18px #0008}
+.tip b{font-family:var(--ov)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+.tblwrap{overflow-x:auto}
+th{color:var(--dim);font-weight:600;text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid #ffffff0d;text-align:right;font-family:var(--ov);white-space:nowrap}
+th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
+input.nt{background:#ffffff0d;border:1px solid var(--line);border-radius:4px;color:var(--txt);font:13px var(--ui);padding:4px 7px;width:180px}
+input.nt:focus{outline:2px solid var(--acc);border-color:transparent}
+td.note{font-family:var(--ui);text-align:left;white-space:normal;min-width:200px;color:var(--dim)}
+tr.cur td{background:#4a6fb31f}
+tr.plan td{color:var(--mute);font-style:italic}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.ok{color:var(--good)}.warn{color:var(--amb)}.bad{color:var(--bad)}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media (max-width:900px){.opts{grid-template-columns:1fr}}
+.opt{background:var(--panel2);border:2px solid transparent;border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:10px;cursor:pointer;text-align:left;color:inherit;font:inherit}
+.opt[aria-pressed="true"]{border-color:var(--acc);background:#4a6fb31c}
+.opt h3{margin:0;font:700 15px var(--ov);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.opt .best{font:600 11px var(--ui);background:var(--good);color:#06240b;border-radius:3px;padding:1px 6px}
+.opt .big{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}
+.opt .big b{display:block;font:700 20px var(--ov)}
+.opt .big span{font-size:11.5px;color:var(--dim)}
+.opt p{margin:0;font-size:13px;color:var(--dim)}
+.mini{display:flex;height:22px;border-radius:4px;overflow:hidden;gap:2px}
+.mini div{display:flex;align-items:center;justify-content:center;font:700 11px var(--ov);color:#fff;min-width:0;overflow:hidden}
+.tips{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.tips li{display:flex;gap:10px;align-items:flex-start;background:var(--panel2);border-radius:6px;padding:10px 12px}
+.tips li>i{font-style:normal;font-size:16px;line-height:1.2}
+.tips li b{color:var(--txt)}
+.tips li span{color:var(--dim)}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:5px;padding:8px 14px;font:600 13px var(--ui);cursor:pointer}
+.btn.ghost{background:var(--panel2);border:1px solid var(--line)}
+.foot{color:var(--mute);font-size:12.5px;margin:6px 2px 24px}
+.empty{color:var(--mute);padding:26px 0;text-align:center}
+@media print{nav,.tip{display:none}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3" fill="none" stroke="#4a6fb3" stroke-width="2"/><path d="M6 10h8M6 14h12" stroke="#ffb21e" stroke-width="2" stroke-linecap="round"/></svg><span>BOXEN<b>FUNK</b></span> <span style="font-weight:600;color:var(--dim);letter-spacing:0">Renningenieur</span></div>
+  <div class="live" id="src"></div>
+  <div class="hstats" id="hstats"></div>
+</header>
+<nav>
+  <a href="#ueberblick">Überblick</a><a href="#stints">Stints</a><a href="#runden">Rundenzeiten</a><a href="#energie">Sprit &amp; VE</a><a href="#box">Boxenstopps</a><a href="#plan">Vorschau &amp; Strategie</a><a href="#tipps">Hinweise</a>
+</nav>
+
+<section id="ueberblick">
+  <h2>Stints und Fahrer</h2>
+  <p class="sub">Jeder Block ist ein Stint in der Farbe des Fahrers. Gestreift = geplant (aus der gewählten Strategie unten). Der weiße Strich ist der letzte Stand.</p>
+  <div class="tl" id="tl"></div>
+  <div class="ticks" id="ticks"></div>
+  <div class="grid3" id="drivers" style="margin-top:14px"></div>
+</section>
+
+<section id="stints">
+  <h2>Stint-Tabelle</h2>
+  <p class="sub">Ø alle rechnet jede gefahrene Runde des Stints mit (auch Box-Runden). „Sauber“ lässt Start-, Ein- und Ausfahrtsrunden und sehr langsame Runden weg. Notizen bleiben auf diesem PC gespeichert.</p>
+  <div class="tblwrap"><table id="stab"></table></div>
+</section>
+
+<section id="runden">
+  <h2>Rundenzeiten im Verlauf</h2>
+  <p class="sub">Jeder Punkt ist eine Runde, gefärbt nach Fahrer. Die Linie ist der Ø der sauberen Runden des Stints. Box-Runden sind blass und oben abgeschnitten. Mit der Maus über die Grafik fahren zeigt Details.</p>
+  <div class="chart" id="lapchart"></div>
+  <div class="legend" id="leg1"></div>
+</section>
+
+<div class="grid2">
+<section id="energie">
+  <h2 class="kind"></h2>
+  <p class="sub">Was beim Stopp noch übrig war. Unter 1 Runde (rote Linie) war es knapp, viel darüber heißt: zu viel getankt oder zu sparsam gefahren.</p>
+  <div class="chart" id="vechart"></div>
+</section>
+<section id="box">
+  <h2>Zeit in der Box</h2>
+  <p class="sub">Standzeit je Stopp. Der hintere Teil ist die Zeit, die über das reine Auffüllen hinausgeht.</p>
+  <div class="chart" id="boxchart"></div>
+  <div class="legend" id="leg3"></div>
+</section>
+</div>
+
+<div class="grid2">
+<section>
+  <h2>Position in der Klasse</h2>
+  <p class="sub">Platz über das Rennen. Unten: Dreiecke = Boxenstopps der Autos, die gerade direkt vor (hell) oder hinter dir (dunkel) lagen.</p>
+  <div class="chart" id="poschart"></div>
+</section>
+<section>
+  <h2>Wetter &amp; Strecke</h2>
+  <p class="sub">Streckentemperatur über das Rennen, gleiche Runden wie oben. Heißere Strecke = meist langsamere Runden.</p>
+  <div class="chart" id="wxchart"></div>
+</section>
+</div>
+
+<section id="plan">
+  <h2>Vorschau &amp; Strategie</h2>
+  <p class="sub" id="plansub"></p>
+  <div class="opts" id="opts"></div>
+</section>
+
+<section id="tipps">
+  <h2>Hinweise vom Renningenieur</h2>
+  <p class="sub">Automatisch aus den Daten erkannt. Nur Hinweise, entscheiden tut ihr.</p>
+  <ul class="tips" id="tips"></ul>
+</section>
+<p class="foot" id="foot"></p>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+const D=/*DATEN*/null;
+const $=s=>document.querySelector(s);
+// Namen kommen von fremden Spielern: immer durch esc(), nie direkt in die Seite
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const COL=['#2596cc','#c48014','#9b70f0','#3f9e6b','#c45f8a','#8a8f3c'];
+const col=d=>d<0?'#6f7889':COL[d%COL.length];
+const name=d=>d<0?'Unbekannt':D.drivers[d];
+const first=d=>esc(name(d).split(' ')[0]);
+const DONE=D.stints.filter(s=>s.stop), CUR=D.stints.find(s=>s.t1==null), BYN={};
+D.stints.forEach(s=>BYN[s.n]=s);
+const has=v=>v!==null&&v!==undefined;
+const fmt=s=>{if(!has(s))return '–';const ms=Math.round(s*1000),m=Math.floor(ms/60000);return m+':'+((ms-m*60000)/1000).toFixed(3).padStart(6,'0')};
+const hm=s=>{const m=Math.round(s/60);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
+const nf=(v,d=1)=>has(v)?v.toFixed(d).replace('.',','):'–';
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+const minmax=a=>[Math.min(...a),Math.max(...a)];
+const LAST=D.laps[D.laps.length-1], TOTAL=D.end||D.now;
+const tip=$('#tip');
+function showTip(e,html){tip.innerHTML=html;tip.style.display='block';const x=e.pageX+14,y=e.pageY+14;tip.style.left=Math.max(4,Math.min(x,document.documentElement.clientWidth-tip.offsetWidth-8))+'px';tip.style.top=y+'px'}
+const hideTip=()=>tip.style.display='none';
+let SEL=D.plans.length?D.plans.reduce((a,b)=>a.time<=b.time?a:b).k:null;
+const plan=()=>D.plans.find(p=>p.k===SEL);
+// Notizen: bleiben im Browser auf diesem PC
+const NKEY='boxenfunk-notizen|'+D.id;let NOTES={};
+try{NOTES=JSON.parse(localStorage.getItem(NKEY))||{}}catch(e){}
+const saveNotes=()=>{try{localStorage.setItem(NKEY,JSON.stringify(NOTES))}catch(e){}};
+
+function header(){
+ $('#src').innerHTML=`${D.live?'<i></i> Stand von eben':'Aufnahme vom '+esc(D.datum)} · ${esc(D.sim)} · ${esc(D.track)} · ${esc(D.cls)}${D.number?' #'+esc(D.number):''} ${esc(D.car)}`;
+ const p=plan(),st=CUR||D.stints[D.stints.length-1],h=[];
+ h.push(`<div><span>Rennzeit</span><b>${hm(D.now)}${D.end?' / '+hm(D.end):''}</b>${D.end?`<div class="prog"><i style="width:${Math.min(100,D.now/D.end*100)}%"></i></div>`:''}</div>`);
+ h.push(`<div><span>Runde</span><b>${LAST.no}</b></div><div><span>Klasse</span><b>P${LAST.pos}</b></div>`);
+ if(st)h.push(`<div><span>Stint</span><b>${st.nr} · ${first(st.d)}</b></div>`);
+ if(p&&p.stops)h.push(`<div><span>Nächster Stopp</span><b>in ${p.laps[0]} Rd</b></div>`);
+ $('#hstats').innerHTML=h.join('');
+}
+function segments(){
+ const p=plan(),pace=D.typical||120;
+ const segs=D.stints.map(s=>({t0:s.t0,t1:has(s.t1)?s.t1:D.now,d:s.d,laps:s.laps,s,plan:false}));
+ if(p&&CUR){let t=D.now+p.laps[0]*pace;const c=segs[segs.length-1];c.t1=t;c.rest=p.laps[0];
+  p.laps.slice(1).forEach((l,i)=>{const a=t+(D.fill_t||40)+(D.pass_t||25);t=a+l*pace;segs.push({t0:a,t1:t,d:p.order[i],laps:l,plan:true})})}
+ return segs;
+}
+function timeline(){
+ const segs=segments(),tot=Math.max(TOTAL,...segs.map(s=>s.t1));
+ // Lücken (Boxenstopps) bleiben als schmale Fuge sichtbar
+ $('#tl').style.gap='0';
+ let x=0,h='';segs.forEach((s,i)=>{const gap=Math.max(0,s.t0-x);if(gap)h+=`<div style="flex:none;width:${gap/tot*100}%"></div>`;const w=(s.t1-s.t0)/tot*100;x=s.t1;
+  h+=`<div class="s${s.plan?' plan':''}" data-i="${i}" style="flex:none;width:${w}%;background-color:${col(s.d)}">${w>5.5?first(s.d)+`<small>${s.laps+(s.rest||0)} Rd</small>`:''}</div>`});
+ $('#tl').innerHTML=h+`<span class="now" style="left:${Math.min(100,D.now/tot*100)}%"></span>`;
+ $('#tl').querySelectorAll('.s').forEach(el=>{const s=segs[+el.dataset.i];el.onmousemove=e=>showTip(e,`<b>Stint ${+el.dataset.i+1}</b> · ${esc(name(s.d))}<br>${s.laps} Runden ${s.plan?'(geplant)':s.rest?`gefahren, noch ${s.rest} geplant`:''}${s.s?`<br>Ø sauber ${fmt(s.s.clean)} · beste ${fmt(s.s.best)}`:''}`);el.onmouseleave=hideTip});
+ const step=[900,1800,3600,7200,10800,14400].find(v=>tot/v<=9)||14400;const T=[];for(let t=0;t<=tot+1;t+=step)T.push(t);
+ $('#ticks').style.cssText='position:relative;height:18px;display:block';
+ $('#ticks').innerHTML=T.map(t=>{const f=t/tot*100;return `<span style="position:absolute;left:${f}%;white-space:nowrap;transform:translateX(${f<2?0:f>98?-100:-50}%)">${step>=3600?t/3600+' h':hm(t)}</span>`}).join('');
+ const p=plan();
+ $('#drivers').innerHTML=D.drivers.map((n,i)=>{const my=D.stints.filter(s=>s.d===i),pl=p?p.order.filter(x=>x===i).length:0;
+  const time=my.reduce((a,s)=>a+(has(s.t1)?s.t1:D.now)-s.t0,0),cl=D.laps.filter(l=>l.d===i&&!l.k&&has(l.lt)).map(l=>l.lt),m=avg(cl);
+  const best=D.laps.filter(l=>l.d===i&&has(l.lt)).map(l=>l.lt),sd=cl.length>2?Math.sqrt(cl.reduce((a,x)=>a+(x-m)**2,0)/(cl.length-1)):null;
+  const use=my.filter(s=>has(s.per)&&s.laps>=5).map(s=>s.per*100),pts=my.filter(s=>has(s.points));
+  return `<div class="drv" style="--c:${col(i)}"><div class="n">${esc(n)}<small>${my.length} ${my.length===1?'Stint':'Stints'}${pl?` + ${pl} geplant`:''}</small></div>
+   <div class="kv"><span>Fahrzeit</span><b>${hm(time)} h</b><span>Ø saubere Runde</span><b>${fmt(m)}</b><span>Schnellste</span><b>${best.length?fmt(Math.min(...best)):'–'}</b>
+   <span title="Wie gleichmäßig die Runden sind (kleiner = konstanter)">Konstanz</span><b>${has(sd)?'± '+nf(sd,2)+' s':'–'}</b>
+   <span>${esc(D.kind)} pro Runde</span><b>${use.length?nf(avg(use),2)+' %':'–'}</b><span title="Das Spiel verrät Fehlerpunkte nur, während du selbst fährst">Fehlerpunkte</span><b>${pts.length?nf(pts.reduce((a,s)=>a+s.points,0),0):'–'}</b></div></div>`}).join('');
+}
+function table(){
+ const p=plan();
+ const note=s=>{if(!s.stop)return s!==CUR?'':D.finished?'Bis ins Ziel gefahren.':'Läuft beim letzten Stand.';if(!has(s.left)||!s.per)return '';const r=s.left/s.per;
+  return r<0.5?`Sehr knapp: nur ${nf(r)} Runden Luft.`:r<1?'Knapp: weniger als 1 Runde Reserve.':r>2?`${nf(r)} Runden Luft: hätte länger draußen bleiben können.`:'Passt: gut 1 Runde Reserve.'};
+ let h=`<tr><th>Stint</th><th>Fahrer</th><th>Runden</th><th>Ø alle</th><th>Ø sauber</th><th>Schnellste</th><th>Standzeit</th><th>${esc(D.kind)} genutzt</th><th>Rest beim Stopp</th><th title="Fehlerpunkte. Das Spiel verrät sie nur, während du selbst fährst.">X</th><th style="text-align:left">Hinweis</th><th style="text-align:left">Notiz</th></tr>`;
+ D.stints.forEach(s=>{const cur=s===CUR,r=has(s.left)&&s.per?s.left/s.per:null,cls=r==null?'':r<1?'bad':r>2?'warn':'ok';
+  h+=`<tr class="${cur?'cur':''}"><td>${s.nr}${cur?' ▸':''}</td><td><span class="dot" style="background:${col(s.d)}"></span>${esc(name(s.d))}</td><td>${s.laps}${cur&&p?' / '+(s.laps+p.laps[0]):''}</td><td>${fmt(s.avg)}</td><td>${fmt(s.clean)}</td><td>${fmt(s.best)}</td>
+  <td>${s.stop?nf(s.stop.stand)+' s':'–'}</td><td>${has(s.used)?nf(s.used*100)+' %':'–'}</td><td class="${cls}">${r!=null?nf(s.left*100)+' % · '+nf(r)+' Rd':cur&&!D.finished?'läuft':'–'}</td><td>${has(s.points)?nf(s.points,0):'–'}</td><td class="note">${note(s)}</td><td><input class="nt" data-i="${s.nr}" value="${esc(NOTES[s.nr]||'')}" placeholder="Notiz …"></td></tr>`});
+ if(p&&CUR)p.laps.slice(1).forEach((l,i)=>{h+=`<tr class="plan"><td>${D.stints.length+1+i}</td><td><span class="dot" style="background:${col(p.order[i])}"></span>${esc(name(p.order[i]))}</td><td>${l}</td><td colspan="9" style="text-align:left;font-family:var(--ui)">geplant (${esc(p.name)})</td></tr>`});
+ $('#stab').innerHTML=h;
+ document.querySelectorAll('.nt').forEach(el=>el.oninput=()=>{NOTES[el.dataset.i]=el.value;saveNotes()});
+}
+// --- Grafiken ---
+const svg=(w,h,inner)=>`<svg viewBox="0 0 ${w} ${h}" role="img">${inner}</svg>`;
+const nice=(span,n)=>{const raw=span/n,p=10**Math.floor(Math.log10(raw));return [1,2,5,10].map(k=>k*p).find(v=>v>=raw)};
+const N0=D.laps[0].no,N1=LAST.no,SPAN=Math.max(1,N1-N0);
+const lapTicks=(W,H,X,dy)=>{const st=Math.max(1,nice(SPAN,W>800?9:5));let g='';for(let n=Math.ceil(N0/st)*st;n<=N1;n+=st)if(n>N0)g+=`<text class="ax" x="${X(n)}" y="${H-dy}" text-anchor="middle">Rd ${n}</text>`;return g};
+const empty=(id,t)=>{$(id).innerHTML=`<div class="empty">${t}</div>`};
+function lapChart(){
+ const W=1200,H=320,m={l:58,r:12,t:12,b:28},iw=W-m.l-m.r,ih=H-m.t-m.b;
+ const ok=D.laps.filter(l=>has(l.lt)),cl=ok.filter(l=>!l.k).map(l=>l.lt).sort((a,b)=>a-b);
+ if(cl.length<2)return empty('#lapchart','Zu wenige saubere Runden');
+ const q=f=>cl[Math.min(cl.length-1,Math.floor(f*cl.length))],lo=cl[0]-.3,hi=Math.max(q(.97)+.5,lo+2);
+ const X=n=>m.l+(n-N0)/SPAN*iw,Y=v=>m.t+(1-(Math.min(v,hi)-lo)/(hi-lo))*ih;
+ let g='';const st=Math.max(.5,nice(hi-lo,5));for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st)g+=`<line class="grid" x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${m.l-8}" y="${Y(v)+4}" text-anchor="end">${fmt(v).slice(0,-2)}</text>`;
+ g+=lapTicks(W,H,X,8);
+ D.stints.forEach(s=>{const L=D.laps.filter(l=>l.s===s.n);if(!L.length||!has(s.clean))return;g+=`<line x1="${X(L[0].no)}" x2="${X(L[L.length-1].no)}" y1="${Y(s.clean)}" y2="${Y(s.clean)}" stroke="${col(s.d)}" stroke-width="2" opacity=".9"/>`});
+ const pale=l=>l.k==='in'||l.k==='out'||l.k==='start';
+ ok.forEach(l=>{g+=`<circle cx="${X(l.no)}" cy="${Y(l.lt)}" r="${pale(l)?3:4}" fill="${col(l.d)}" opacity="${pale(l)?.35:1}" stroke="#1d2026" stroke-width="1.5"/>`});
+ g+=`<line id="xh" y1="${m.t}" y2="${m.t+ih}" stroke="#fff" stroke-opacity=".35" visibility="hidden"/><rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" id="hit"/>`;
+ $('#lapchart').innerHTML=svg(W,H,g);
+ const s=$('#lapchart svg'),hit=s.querySelector('#hit'),xh=s.querySelector('#xh'),K={in:' (an die Box)',out:' (aus der Box)',start:' (Startrunde)',slow:' (langsam)'};
+ hit.onmousemove=e=>{const r=s.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W,n=(px-m.l)/iw*SPAN+N0;const l=ok.reduce((a,b)=>Math.abs(b.no-n)<Math.abs(a.no-n)?b:a);
+  xh.setAttribute('x1',X(l.no));xh.setAttribute('x2',X(l.no));xh.setAttribute('visibility','visible');
+  const st=BYN[l.s];showTip(e,`<b>Runde ${l.no}</b> · ${esc(name(l.d))}<br>${fmt(l.lt)}${K[l.k]||''}${st?`<br><span style="color:var(--dim)">Stint ${st.nr}: Ø sauber ${fmt(st.clean)}</span>`:''}`)};
+ hit.onmouseleave=()=>{xh.setAttribute('visibility','hidden');hideTip()};
+ $('#leg1').innerHTML=D.drivers.map((d,i)=>`<span><i style="background:${col(i)}"></i>${esc(d)}</span>`).join('')+`<span><i style="background:#ffffff40"></i>Box-Runde</span><span>— Ø des Stints</span>`;
+}
+function veChart(){
+ const S=DONE.filter(s=>has(s.left)&&s.per);if(!S.length)return empty('#vechart','Noch kein Boxenstopp');
+ const W=560,H=250,m={l:44,r:10,t:18,b:30},iw=W-m.l-m.r,ih=H-m.t-m.b,bw=iw/S.length,V1=avg(S.map(s=>s.per))*100;
+ const mx=Math.max(V1*1.4,...S.map(s=>s.left*100))*1.1,Y=v=>m.t+(1-v/mx)*ih,st=nice(mx,4);let g='';
+ for(let v=0;v<=mx;v+=st)g+=`<line class="grid" x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${nf(v,st<1?1:0)} %</text>`;
+ S.forEach((s,i)=>{const w=Math.min(60,bw*.6),x=m.l+i*bw+(bw-w)/2,v=s.left*100,y=Math.min(Y(v),Y(0)-5);
+  g+=`<path d="M${x},${Y(0)}V${y+4}a4,4 0 0 1 4,-4h${w-8}a4,4 0 0 1 4,4V${Y(0)}Z" fill="${col(s.d)}" data-i="${i}"/><text x="${x+w/2}" y="${y-6}" text-anchor="middle" fill="#e9edf3" font-family="Exo 2" font-weight="700" font-size="13">${nf(v)}</text>
+  <text class="ax" x="${x+w/2}" y="${H-10}" text-anchor="middle">${S.length>7?s.nr:'Stint '+s.nr}</text>`});
+ g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(V1)}" y2="${Y(V1)}" stroke="#ff5a4a" stroke-width="2" stroke-dasharray="6 4"/><text x="${W-m.r}" y="${Y(V1)-6}" text-anchor="end" fill="#ff5a4a" font-size="12" font-weight="600">1 Runde Reserve</text>`;
+ $('#vechart').innerHTML=svg(W,H,g);
+ $('#vechart').querySelectorAll('path').forEach(p=>{const s=S[+p.dataset.i];p.onmousemove=e=>showTip(e,`<b>Stint ${s.nr}</b> · ${esc(name(s.d))}<br>Genutzt ${nf(s.used*100)} % · übrig ${nf(s.left*100)} %<br>= ${nf(s.left/s.per)} Runden Luft`);p.onmouseleave=hideTip});
+}
+function boxChart(){
+ if(!DONE.length)return empty('#boxchart','Noch kein Boxenstopp');
+ const n=DONE.length,W=560,H=Math.max(250,n*30+20),m={l:62,r:56,t:10,b:10},rowH=(H-m.t-m.b)/n,mx=Math.max(...DONE.map(s=>s.stop.stand),10),iw=W-m.l-m.r,Xs=v=>v/mx*iw;
+ const A='#6c8cc7',B='#c45f8a';let g='';
+ DONE.forEach((s,i)=>{const p=s.stop,h=Math.min(28,rowH*.56),y=m.t+i*rowH+(rowH-h)/2,f=has(p.fuel_t)?Math.min(p.fuel_t,p.stand):p.stand,x2=p.stand-f>1?p.stand-f:0;
+  g+=`<text class="ax" x="${m.l-8}" y="${y+h/2+4}" text-anchor="end">Stopp ${i+1}</text><rect x="${m.l}" y="${y}" width="${Math.max(2,Xs(x2?f:p.stand)-2)}" height="${h}" rx="3" fill="${A}" data-i="${i}"/>`;
+  if(x2)g+=`<rect x="${m.l+Xs(f)}" y="${y}" width="${Math.max(2,Xs(x2)-2)}" height="${h}" rx="3" fill="${B}" data-i="${i}"/>`;
+  g+=`<text x="${m.l+Xs(p.stand)+6}" y="${y+h/2+4}" fill="#e9edf3" font-family="Exo 2" font-weight="700" font-size="13">${nf(p.stand)} s</text>`});
+ $('#boxchart').innerHTML=svg(W,H,g);
+ $('#boxchart').querySelectorAll('rect').forEach(r=>{const i=+r.dataset.i,s=DONE[i],p=s.stop,nx=D.stints[D.stints.indexOf(s)+1];r.onmousemove=e=>showTip(e,`<b>Stopp ${i+1}</b> (Runde ${LASTLAP(s)})<br>Standzeit ${nf(p.stand)} s · mit Boxengasse ${nf(p.lane)} s${has(p.fill)?`<br>Aufgefüllt ${nf(p.fill*100,0)} %`:''}${p.tyres===true?'<br>Neue Reifen':p.tyres===false?'<br>Reifen behalten':''}${p.swap&&nx?`<br>Fahrerwechsel: ${esc(name(s.d))} → ${esc(name(nx.d))}`:''}`);r.onmouseleave=hideTip});
+ $('#leg3').innerHTML=`<span><i style="background:${A}"></i>Auffüllen</span><span><i style="background:${B}"></i>zusätzlich (Fahrerwechsel, Reifen)</span>`;
+}
+const LASTLAP=s=>{const L=D.laps.filter(l=>l.s===s.n);return L.length?L[L.length-1].no:'?'};
+function posChart(){
+ const W=560,H=250,m={l:34,r:14,t:16,b:40},iw=W-m.l-m.r,ih=H-m.t-m.b,P=D.laps.filter(l=>l.pos>0);
+ if(P.length<2)return empty('#poschart','Keine Platzdaten');
+ let [a,b]=minmax(P.map(l=>l.pos));a=Math.max(1,a-1);b=Math.max(a+4,b+1);
+ const X=n=>m.l+(n-N0)/SPAN*iw,Y=v=>m.t+(v-a)/(b-a)*ih,st=Math.max(1,nice(b-a,5));let g='';
+ for(let v=a;v<=b;v+=st)g+=`<line class="grid" x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">P${v}</text>`;
+ D.others.forEach(o=>{const x=X(Math.max(N0,o.lap)),y=m.t+ih+2;g+=`<path d="M${x-5},${y+9}L${x+5},${y+9}L${x},${y}Z" fill="${o.ahead?'#e9edf3':'#6f7889'}" class="ost" data-t="Runde ${+o.lap}: #${esc(o.num)} ${esc(o.name)} (${o.ahead?'vor':'hinter'} dir) an der Box"/>`});
+ g+=`<path d="${P.map((l,i)=>(i?'L':'M')+X(l.no)+','+Y(l.pos)).join('')}" fill="none" stroke="#e9edf3" stroke-width="2" stroke-linejoin="round"/>`;
+ g+=`<circle cx="${X(LAST.no)}" cy="${Y(LAST.pos)}" r="5" fill="#4a6fb3" stroke="#1d2026" stroke-width="2"/><text x="${X(LAST.no)-8}" y="${Y(LAST.pos)-10}" text-anchor="end" fill="#e9edf3" font-weight="700" font-family="Exo 2">P${LAST.pos}</text>`;
+ g+=lapTicks(W,H,X,4);$('#poschart').innerHTML=svg(W,H,g);
+ $('#poschart').querySelectorAll('.ost').forEach(p=>{const t=esc(p.dataset.t);p.onmousemove=e=>showTip(e,t);p.onmouseleave=hideTip});
+}
+function wxChart(){
+ const W=560,H=250,m={l:40,r:10,t:18,b:28},iw=W-m.l-m.r,ih=H-m.t-m.b,T=D.laps.filter(l=>has(l.tt));
+ if(T.length<2)return empty('#wxchart','Keine Wetterdaten');
+ let [a,b]=minmax(T.map(l=>l.tt));a=Math.floor(a-1);b=Math.ceil(b+1);if(b-a<6)b=a+6;
+ const X=n=>m.l+(n-N0)/SPAN*iw,Y=v=>m.t+(1-(v-a)/(b-a))*ih,st=Math.max(1,nice(b-a,4));let g='';
+ for(let v=Math.ceil(a/st)*st;v<=b;v+=st)g+=`<line class="grid" x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${v}°</text>`;
+ const line=T.map((l,i)=>(i?'L':'M')+X(l.no)+','+Y(l.tt)).join('');
+ g+=`<path d="${line}L${X(T[T.length-1].no)},${Y(a)}L${X(T[0].no)},${Y(a)}Z" fill="#ffb21e1f"/><path d="${line}" fill="none" stroke="#ffb21e" stroke-width="2"/>`;
+ D.laps.filter(l=>l.r>.05).forEach(l=>g+=`<rect x="${X(l.no)-1.5}" y="${m.t+ih-l.r*ih*.4}" width="3" height="${l.r*ih*.4}" fill="#5aa9ff" opacity=".7"/>`);
+ const e=T[T.length-1];g+=`<text x="${X(e.no)-6}" y="${Y(e.tt)-8}" text-anchor="end" fill="#e9edf3" font-family="Exo 2" font-weight="700">${nf(e.tt,0)} °C</text>`;
+ const wet=D.laps.some(l=>l.r>.05);g+=lapTicks(W,H,X,8)+`<text class="ax" x="${W-m.r}" y="${m.t-6}" text-anchor="end">${wet?'blau = Regen/nass':'trocken'}${has(e.at)?' · Luft '+nf(e.at,0)+' °C':''}</text>`;
+ $('#wxchart').innerHTML=svg(W,H,g);
+}
+function options(){
+ if(!D.plans.length){$('#plansub').textContent=D.finished?'Das Rennen ist vorbei, es gibt nichts mehr zu planen.':'Für eine Vorschau fehlen noch Werte (mindestens ein Stint mit fünf Runden).';$('#opts').innerHTML='';return}
+ const p=plan(),left=p.laps.reduce((a,b)=>a+b,0),per=avg(D.stints.filter(s=>s.per&&s.laps>=5).map(s=>s.per*100));
+ $('#plansub').innerHTML=`Noch ${D.end?`ca. <b>${hm(Math.max(0,D.end-D.now))} h</b> und `:''}ca. <b>${left} Runden</b>. Gerechnet mit euren echten Werten: ${fmt(D.typical)} pro Runde, Ø ${nf(per,2)} % ${esc(D.kind)} pro Runde, ein Stopp kostet ca. ${nf((D.fill_t||40)+(D.pass_t||25),0)} s. Klick auf eine Variante zeigt sie oben in der Zeitleiste.`;
+ const best=Math.min(...D.plans.map(o=>o.time));
+ $('#opts').innerHTML=D.plans.map(o=>`<button class="opt" data-k="${o.k}" aria-pressed="${o.k===SEL}"><h3>${esc(o.name)}${o.time===best&&D.plans.length>1?'<span class="best">kürzeste Boxenzeit</span>':''}</h3>
+  <div class="big"><div><b>${o.stops}</b><span>Stopps</span></div><div><b>${o.laps.length}</b><span>Stints noch</span></div><div><b class="${o.delta<.5?'ok':''}">${o.delta<.5?'±0':'+'+nf(o.delta,0)} s</b><span>Boxenzeit</span></div></div>
+  <div class="mini">${o.laps.map((l,i)=>`<div style="flex:${Math.max(1,l)};background:${col(i===0?(CUR?CUR.d:-1):o.order[i-1])}">${l}</div>`).join('')}</div>
+  <p>${esc(o.text)}</p></button>`).join('');
+ document.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{SEL=b.dataset.k;render()});
+}
+function tips(){$('#tips').innerHTML=D.tips.length?D.tips.map(t=>`<li><i>${esc(t[0])}</i><div><b>${esc(t[1])}</b> <span>${esc(t[2])}</span></div></li>`).join(''):'<li><span>Noch keine Hinweise.</span></li>'}
+function render(){header();timeline();table();options()}
+document.querySelectorAll('.kind').forEach(e=>e.textContent=(D.kind==='VE'?'VE':'Sprit')+' je Stint');
+$('#foot').textContent=`Erstellt mit Boxenfunk ${D.version}. ${D.live?'Die Seite zeigt den Stand beim Öffnen. Für neue Zahlen in Boxenfunk noch einmal auf „Renningenieur“ klicken.':'Ausgewertet aus deiner Aufnahme.'} Diese Seite liegt nur auf deinem PC.`;
+render();lapChart();veChart();boxChart();posChart();wxChart();tips();
+</script>
+</body>
+</html>

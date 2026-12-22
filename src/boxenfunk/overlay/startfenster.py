@@ -456,8 +456,11 @@ def build(ctl: Controller) -> QWidget:
     sl.addWidget(gstat)
 
     eng = QPushButton("Renningenieur")
-    eng.setEnabled(False)
-    eng.setToolTip("Die Renningenieur-Seite für Teamrennen kommt später (W-45).")
+    eng.setToolTip(
+        "Rennen als Seite im Browser auswerten: Stints, Fahrer, Rundenzeiten, Verbrauch, Boxenstopps"
+    )
+    eng.clicked.connect(ctl.open_engineer)
+    ctl.engineer_btn = eng
     sl.addWidget(eng)
     ctl.move_btn = QPushButton("Overlay verschieben")
     ctl.move_btn.setObjectName("pri")
@@ -474,7 +477,7 @@ def build(ctl: Controller) -> QWidget:
     shell.addWidget(ctl.pages, 1)
 
     _build_dialogs(ctl, w)
-    w.resize(1020, 700)
+    w.resize(1130, 760)  # breit genug für drei Kacheln nebeneinander
     return w
 
 

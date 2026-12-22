@@ -52,7 +52,8 @@ class SingleInstance(QObject):
                 ctypes.windll.user32.AllowSetForegroundWindow(-1)
         s.write(SHOW if show else QUIET)
         s.waitForBytesWritten(WAIT_MS)
-        ok = s.waitForReadyRead(WAIT_MS) and bytes(s.readAll()) == ANSWER
+        # Die Antwort kann schon beim Schreiben eingetroffen sein, dann käme kein Signal mehr
+        ok = (s.bytesAvailable() > 0 or s.waitForReadyRead(WAIT_MS)) and s.readAll() == ANSWER
         s.disconnectFromServer()
         return ok
 

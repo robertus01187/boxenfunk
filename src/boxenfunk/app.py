@@ -40,11 +40,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Ohne Startfenster starten, nur Symbol neben der Uhr (Autostart mit Windows)",
     )
     parser.add_argument("--einstellungen", metavar="DATEI", help="Andere Einstellungsdatei nutzen")
+    # Auswertung für die Renningenieur-Seite (startet das Programm selbst als eigenen Prozess)
+    parser.add_argument("--auswerten", nargs="+", metavar="DATEI", help=argparse.SUPPRESS)
+    parser.add_argument("--ausgabe", help=argparse.SUPPRESS)
+    parser.add_argument("--teamauto", default="", help=argparse.SUPPRESS)
+    parser.add_argument("--teamname", default="", help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.auswerten:
+        from boxenfunk.engineer.lesen import run_cli
+
+        if not args.ausgabe:
+            return 2
+        return run_cli(args.auswerten, args.ausgabe, args.teamauto, args.teamname)
 
     from pathlib import Path
 

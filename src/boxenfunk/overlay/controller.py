@@ -29,6 +29,7 @@ from boxenfunk import __version__, updater
 from boxenfunk.core.pitloss import PitLoss
 from boxenfunk.core.teamcar import TeamCar, car_label
 from boxenfunk.core.tracker import SessionTracker
+from boxenfunk.engineer.sammler import Collector
 from boxenfunk.overlay import options, startfenster, system
 from boxenfunk.overlay.anim import DEFAULT as ANIM_DEFAULT
 from boxenfunk.overlay.base import Overlay
@@ -219,6 +220,8 @@ class Controller(QObject):
         self.cfg_path = cfg_path or config_path()
         self.cfg = load_config(self.cfg_path)
         self.teamcar = TeamCar(self.cfg.get("teamauto"))
+        self.engineer = Collector()  # sammelt das Rennen für die Renningenieur-Seite
+        self.engineer_dialog = None
         # Style (Farben und Schrift aller Overlays) vor dem Bau der Widgets setzen
         apply_style(self.cfg.get("style"))
         self.logo_dir = logo_dir or (app_dir() / "Boxenfunk-Logos")
@@ -948,6 +951,7 @@ class Controller(QObject):
             self._guard("Auswertung", self._update_state, st)
             self._guard("Boxenverlust", self._update_pitloss, st)
             self._guard("Stints", self._update_stints, st)
+            self._guard("Renningenieur", self.engineer.update, st)
             self._refresh_spectate_list(st)
             if self.preset_mode == "auto":
                 self._switch_preset(situation_of(st), game_of(st))
@@ -997,6 +1001,22 @@ class Controller(QObject):
         w.raise_()
         w.activateWindow()
 
+    def recording_folders(self) -> list[Path]:
+        fixed = self.recording._fixed_folder
+        if fixed is not None:
+            return [fixed]
+        return [self.recording._default_folder(s) for s in ("LMU", "iRacing")]
+
+    def open_engineer(self) -> None:
+        from boxenfunk.overlay.renningenieur import EngineerDialog
+
+        if self.engineer_dialog is None:
+            self.engineer_dialog = EngineerDialog(self, self.window)
+        self.engineer_dialog.refresh()
+        self.engineer_dialog.show()
+        self.engineer_dialog.raise_()
+        self.engineer_dialog.activateWindow()
+
     def _open_log(self) -> None:
         """Ordner mit Einstellungen und Fehlerprotokoll öffnen."""
         self.cfg_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1026,6 +1046,8 @@ class Controller(QObject):
     def close(self) -> None:
         if self.recording.running:
             self.recording.stop()
+        if self.engineer_dialog is not None:
+            self.engineer_dialog.stop()
         self.timer.stop()
         self.fast_timer.stop()
         self.hotkeys.stop()

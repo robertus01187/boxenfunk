@@ -40,7 +40,7 @@ jobs:
       - name: exe bauen
         if: steps.ver.outputs.neu == 'true'
         run: |
-          pyinstaller --noconfirm --onefile --windowed --copy-metadata boxenfunk --add-data "src/boxenfunk/overlay/fonts:boxenfunk/overlay/fonts" --add-data "src/boxenfunk/overlay/lenkraeder:boxenfunk/overlay/lenkraeder" --name Boxenfunk packaging/launcher.py
+          pyinstaller --noconfirm --onefile --windowed --copy-metadata boxenfunk --add-data "src/boxenfunk/overlay/fonts:boxenfunk/overlay/fonts" --add-data "src/boxenfunk/overlay/lenkraeder:boxenfunk/overlay/lenkraeder" --add-data "src/boxenfunk/engineer/seite.html:boxenfunk/engineer" --name Boxenfunk packaging/launcher.py
           pyinstaller --noconfirm --onefile --console --copy-metadata boxenfunk --exclude-module PySide6 --name Boxenfunk-LMU-Recorder packaging/recorder_launcher.py
           pyinstaller --noconfirm --onefile --console --copy-metadata boxenfunk --exclude-module PySide6 --name Boxenfunk-iRacing-Recorder packaging/iracing_recorder_launcher.py
       - name: exe-Smoke-Test (startet und beendet sich selbst)
@@ -49,6 +49,15 @@ jobs:
         run: |
           $p = Start-Process -FilePath dist/Boxenfunk.exe -ArgumentList "--quit-after","3000" -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Boxenfunk.exe Exit-Code $($p.ExitCode)" }
+      - name: Renningenieur-Smoke-Test (exe wertet eine künstliche Aufnahme aus)
+        if: steps.ver.outputs.neu == 'true'
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP\eng"
+          python tests/unit/fake_recording.py $d
+          $f = (Get-ChildItem $d -Filter *.jsonl.gz)[0].FullName
+          $p = Start-Process -FilePath dist/Boxenfunk.exe -ArgumentList "--ausgabe=$d\seite.html","--auswerten",$f -PassThru -Wait
+          if ($p.ExitCode -ne 0) { Get-Content "$d\seite.html.status"; throw "Auswertung Exit-Code $($p.ExitCode)" }
       - name: Recorder-Smoke-Test (Version, 3 s ohne Spiel laufen, beendet sich selbst)
         if: steps.ver.outputs.neu == 'true'
         shell: pwsh

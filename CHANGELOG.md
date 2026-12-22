@@ -2,6 +2,30 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [0.11.0] – 2026-12-22
+### Hinzugefügt
+- **Renningenieur** (Knopf im Startfenster, nach dem Entwurf): wertet ein Rennen als Seite im
+  Browser aus. Stints und Fahrer, Rundenzeiten im Verlauf, VE/Sprit je Stint, Zeit in der Box,
+  Platz in der Klasse mit Stopps der direkten Gegner, Wetter, Varianten für den Rest des Rennens,
+  automatische Hinweise und eigene Notizen. Aus jeder Aufnahme (LMU und iRacing) oder mit dem
+  Stand des laufenden Rennens. Die Seite liegt nur auf dem eigenen PC und lädt nichts nach.
+- Neues Widget **Strategie** (nach dem Entwurf): Zeitleiste mit gefahrenen und geplanten Stints,
+  nächster Stopp als Rundenfenster, Standzeit mit Tanken/Reifen/Fahrer, Platz nach dem Stopp,
+  Fahrzeiten je Fahrer, übrige Stopps mit Spar-Tipp. Erst aus, im Startfenster einschalten.
+  Geprüft mit der 8h-Aufnahme: Stopps höchstens eine Runde neben den tatsächlichen.
+- **Symbol neben der Uhr** (Fenster öffnen, Overlays ein/aus, Beenden). „Mit Windows starten“
+  startet jetzt unsichtbar dorthin.
+- Knöpfe „Widget-Positionen zurücksetzen“ und „Fehlerprotokoll öffnen“ in den Einstellungen.
+
+### Behoben
+- Das Fenster konnte einfrieren, solange kein Spiel lief (Abfrage von iRacing wartete zu lange).
+- Boxenfunk läuft nur noch einmal; ein zweiter Start holt das offene Fenster nach vorn.
+- Beschädigte Einstellungsdatei: die letzte gute Fassung wird geladen, statt alles zu verlieren.
+- Widgets außerhalb des Bildschirms (z. B. zweiter Monitor abgesteckt) erscheinen wieder sichtbar.
+- Ein Fehler in einem Widget hält die anderen nicht mehr an und steht im Fehlerprotokoll.
+- VE: Klassen ohne VE zeigen kein falsches „0 %“ mehr. Relative: rot/blau (Runden vor/hinter dir)
+  nur noch im Rennen, wie TinyPedal.
+
 ## [0.10.0] – 2026-12-05
 ### Hinzugefügt
 - Neues Widget **Circle of Doom** (nach dem Entwurf): Wo komme ich raus, wenn ich jetzt an die

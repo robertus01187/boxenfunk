@@ -72,11 +72,13 @@ class StintLog:
         dt = t - self._last_t if self._last_t is not None else 0.0
         self._last_t = t
         if not self.stints:
-            if me.in_pits and me.laps >= 1:
+            # iRacing zählt schon beim Überfahren der Startlinie Runde 1, deshalb erst ab 2
+            late = me.laps >= 2
+            if me.in_pits and late:
                 return  # mitten im Stopp dazugekommen: der Stint beginnt mit der Ausfahrt
-            if me.laps >= 1:  # Boxenfunk kam erst während des Rennens dazu
+            if late:  # Boxenfunk kam erst während des Rennens dazu
                 self.stints.append(Stint("", 0.0, 0, t, me.laps, known=False))
-            self.stints.append(Stint(me.driver, t if me.laps >= 1 else 0.0, me.laps))
+            self.stints.append(Stint(me.driver, t if late else 0.0, me.laps))
             self.changed = True
         level = me.energy
         if st.player is not None and st.player.energy is None and st.player.fuel_capacity:
