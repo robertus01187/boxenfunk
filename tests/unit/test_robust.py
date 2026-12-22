@@ -21,7 +21,7 @@ from boxenfunk.adapters.sources import AutoLiveSource, IRacingLiveSource
 from boxenfunk.core.teamcar import TeamCar
 from boxenfunk.core.tracker import SessionTracker
 from boxenfunk.model.race_state import CarState, Phase, RaceState, SessionKind
-from boxenfunk.overlay import einzelstart, protokoll
+from boxenfunk.overlay import protokoll
 from boxenfunk.overlay.controller import Controller, load_config, on_screen, save_config
 
 
@@ -186,25 +186,53 @@ def test_far_position_is_remembered_and_reset_works(qtbot, tmp_path: Path):
 # -- Nur einmal laufen --
 
 
-def test_second_start_finds_the_first(qtbot):
+FIRST = """
+import sys, time
+from PySide6.QtCore import QCoreApplication, QTimer
+from boxenfunk.overlay.einzelstart import SingleInstance
+a = QCoreApplication([])
+s = SingleInstance(sys.argv[1])
+assert not s.other_is_running()
+s.show_requested.connect(lambda: print("zeigen", flush=True))
+assert s.listen()
+print("bereit", flush=True)
+time.sleep(float(sys.argv[2]))  # beschäftigt, wie beim Laden der Overlays
+QTimer.singleShot(60000, a.quit)
+a.exec()
+"""
+SECOND = """
+import sys, time
+from PySide6.QtCore import QCoreApplication
+from boxenfunk.overlay.einzelstart import SingleInstance
+a = QCoreApplication([])
+t = time.monotonic()
+found = SingleInstance(sys.argv[1]).other_is_running(sys.argv[2] == "1")
+print(f"gefunden={found} nach {time.monotonic() - t:.2f} s")
+"""
+
+
+@pytest.mark.parametrize("busy", ["0", "4"])
+def test_second_start_finds_the_first(busy):
+    """Beide in eigenen Prozessen, wie in echt."""
     name = f"Boxenfunk-Test-{uuid.uuid4().hex[:8]}"
-    first = einzelstart.SingleInstance(name)
-    assert first.other_is_running() is False
-    assert first.listen()
-    asked = []
-    first.show_requested.connect(lambda: asked.append(1))
-    code = (
-        "import sys;from PySide6.QtCore import QCoreApplication;"
-        "from boxenfunk.overlay.einzelstart import SingleInstance;"
-        "a=QCoreApplication([]);"
-        "sys.exit(7 if SingleInstance(sys.argv[1]).other_is_running(sys.argv[2]=='1') else 3)"
+
+    def second(show: str) -> str:
+        cmd = [sys.executable, "-c", SECOND, name, show]
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=50).stdout
+
+    first = subprocess.Popen(
+        [sys.executable, "-c", FIRST, name, busy], stdout=subprocess.PIPE, text=True
     )
-    for show, expect in (("0", 0), ("1", 1)):
-        p = subprocess.Popen([sys.executable, "-c", code, name, show])
-        qtbot.waitUntil(lambda p=p: p.poll() is not None, timeout=20000)
-        assert p.returncode == 7
-        assert len(asked) == expect
-    first.close()
+    try:
+        assert first.stdout.readline().strip() == "bereit"
+        assert "gefunden=True" in second("0")  # Autostart: Fenster bleibt, wie es ist
+        assert "gefunden=True" in second("1")
+        assert first.stdout.readline().strip() == "zeigen"
+    finally:
+        first.kill()
+        rest = first.communicate()[0]
+    assert "zeigen" not in rest  # genau einmal
+    assert "gefunden=False" in second("1")  # beendet: der nächste Start läuft normal
 
 
 def test_log_file_is_written(tmp_path: Path, monkeypatch):
