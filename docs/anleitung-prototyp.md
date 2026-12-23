@@ -47,8 +47,8 @@ mehr Widgets, eigene Einstellungen je Widget und Unterstützung für iRacing (si
    Standings-Widget auf den Bleistift klicken. Jede Spalte bekommt eine gestrichelte Linie am
    rechten Rand; die Linie mit gedrückter Maustaste ziehen. Schmaler als der Inhalt geht nicht (die
    Linie wird dann rot). „Spaltenbreiten zurücksetzen“ steht unter Bearbeiten.
-8. **Einstellungen:** **Style** (design_1, design_2, design_3 = bisheriges Aussehen) für alle
-   Overlays, **Beim Zuschauen folgen** (welchem Auto die Overlays folgen, wenn ein Teamkollege
+8. **Einstellungen:** **Style** für alle Overlays, Auswahl per Klick auf
+   das Bild (Langstrecke, Türkis, Boxenfunk = Standard, Stream), **Beim Zuschauen folgen** (welchem Auto die Overlays folgen, wenn ein Teamkollege
    fährt), **Aufnahme**, **Nach Update suchen**, **Logo-Ordner**, automatische Update-Suche und
    **Mit Windows starten** (Boxenfunk startet dann unsichtbar, nur
    als Symbol neben der Uhr; Klick darauf öffnet das Fenster).
@@ -113,8 +113,8 @@ Spiels vergleichen. Siehst du etwas Falsches, merk dir grob die Uhrzeit oder mac
   als Rundenfenster, Standzeit mit Tanken/Reifen/Fahrer, Platz nach dem Stopp, Fahrzeit je Fahrer
   und übrige Stopps. Lernt die Zeiten aus euren Stopps und braucht ein paar Runden.
 - **Stream-Look:** Einstellungen → „Stream-Look übernehmen“. Ein Klick stellt alles wie im
-  Stream-Bild ein (Style design_4, Kopfzeilen, Lizenz, Schaltblitze, Wetter, Anordnung).
-  Einzeln geht es auch: Style „design_4“, Standings → Bearbeiten → Kopfzeile 2 usw.
+  Stream-Bild ein (Style „Stream“, Kopfzeilen, Lizenz, Schaltblitze, Wetter, Anordnung).
+  Einzeln geht es auch: Style „Stream“, Standings → Bearbeiten → Kopfzeile 2 usw.
 - **VE & Sprit:** Stand und Restrunden (Durchschnitt der letzten 5 sauberen Runden), der knappere
   Wert gelb markiert. Kasten „+1 Runde“: wie viel du pro Runde verbrauchen darfst, um eine Runde
   länger zu fahren, und wie viel du dafür sparen musst.

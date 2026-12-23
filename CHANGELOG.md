@@ -2,6 +2,25 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [0.12.0] – 2026-12-23
+### Geändert
+- **Alle vier Styles überarbeitet und vervollständigt.** Sie heißen jetzt nach ihrem Aussehen:
+  **Langstrecke** (design_1), **Türkis** (design_2), **Boxenfunk** (design_3, Standard) und
+  **Stream** (design_4). Die gespeicherte Auswahl bleibt. Jeder Style legt nun alle Farben,
+  Rundungen, Balken und Fahrerfarben fest; vorher blieben in Strategie, Circle of Doom, Reifen und
+  Sprit-Rechner feste Farben stehen.
+- Klassenfarben laufen weich in die Zeilen von Standings und Relative, die eigene Zeile hebt sich
+  klarer ab, Ziffern sind gleich breit und springen beim Wechseln nicht mehr.
+- Style-Auswahl in den Einstellungen mit **Bildern** statt einer Liste.
+- Strategie: Fahrerfarben, Boxenfenster und Jetzt-Strich folgen dem Style, solange keine eigene
+  Farbe gewählt ist.
+
+### Behoben
+- Relative zeigte in manchen Größen nur 5 statt 7 Autos und unten eine leere Fläche.
+- Überlappende Texte in VE & Sprit und Sprit-Rechner, abgeschnittenes Lenkrad im Inputs-Widget,
+  lange Fahrernamen im Relative laufen weich aus statt ins Logo.
+- Kachel „Wetter“ im Startfenster hatte kein Vorschaubild.
+
 ## [0.11.0] – 2026-12-22
 ### Hinzugefügt
 - **Renningenieur** (Knopf im Startfenster, nach dem Entwurf): wertet ein Rennen als Seite im
