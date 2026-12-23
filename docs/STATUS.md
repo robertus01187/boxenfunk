@@ -2,9 +2,13 @@
 
 > Einzige Wahrheitsquelle zwischen Threads. Am Ende jedes Threads aktualisieren.
 
-**Stand:** 2026-12-22 · **Version:** 0.11.0 (Renningenieur, Strategie, robuster) · **Letzter Thread:** Projekt verbessern
+**Stand:** 2026-12-23 · **Version:** 0.12.0 (Styles überarbeitet) · **Letzter Thread:** Projekt verbessern
 
 ## Erledigt
+- Styles überarbeitet (v0.12.0): Regeln stehen oben in `overlay/style.py`. Jeder Style setzt alle
+  Farbrollen aus `overlay/base.py`, dazu Formen (`base.Form`) und Fahrerfarben. Widgets zeichnen
+  Kästen, Balken und Felder nur über `base.panel/bar/chip`, keine festen Farben. Auswahl mit
+  Bildern: `overlay/stilkarten.py`. Schlüssel design_1…4 bleiben in den Einstellungen gespeichert.
 - T0 (abgenommen: exe startet beim Nutzer, Fenster erscheint): Repo-Gerüst, `pyproject.toml`, Ordnerstruktur, leere Qt-App (Statusfenster, `--version`,
   `--quit-after`), CI (ruff + pytest auf ubuntu + windows), Release-Workflow (PyInstaller-exe; neue Version in
   `pyproject.toml` + Push nach main → Release `vX.Y.Z` wird automatisch angelegt, inkl. Smoke-Test der exe), ADR-001, GPLv3-Lizenz.

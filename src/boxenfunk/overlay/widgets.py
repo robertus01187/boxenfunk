@@ -34,6 +34,7 @@ from boxenfunk.model.race_state import CarState, PitState, SessionKind
 from boxenfunk.overlay import style
 from boxenfunk.overlay.anim import RowAnimator, y_at
 from boxenfunk.overlay.base import (
+    ACCENT,
     BRAKE,
     CENTER,
     DIM,
@@ -43,6 +44,7 @@ from boxenfunk.overlay.base import (
     LAP_DOWN,
     LAP_UP,
     LEFT,
+    LINE,
     LOSS,
     ME_BAR,
     ME_BG,
@@ -59,16 +61,23 @@ from boxenfunk.overlay.base import (
     ROW_B,
     STINT,
     THROTTLE,
+    TRACK,
     TYRE_COLORS,
     VE_BLUE,
     WHITE,
     YELLOW,
+    Form,
     Overlay,
+    bar,
+    chip,
     fmt_clock,
     fmt_lap,
     fmt_lap_short,
+    ink_on,
     ov_font,
+    panel,
     text,
+    wash,
 )
 from boxenfunk.overlay.cod import DoomOverlay
 from boxenfunk.overlay.options import Opt, common_look
@@ -155,7 +164,7 @@ def paint_glow(p: QPainter, r: QRectF, glow: float) -> None:
 
 
 def paint_me_marker(p: QPainter, r: QRectF, s: float, bar: QColor) -> None:
-    """Kennzeichen der eigenen Zeile: Balken links, im Style design_1 dünner Rahmen."""
+    """Kennzeichen der eigenen Zeile: Balken links, im Style Langstrecke dünner Rahmen."""
     edge = style.me_outline()
     if edge is None:
         p.fillRect(QRectF(r.x(), r.y(), 5 * s, r.height()), bar)
@@ -165,6 +174,20 @@ def paint_me_marker(p: QPainter, r: QRectF, s: float, bar: QColor) -> None:
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5))
     p.restore()
+
+
+def paint_me_bg(p: QPainter, r: QRectF, me: QColor) -> None:
+    """Fläche der eigenen Zeile: links kräftig, nach rechts etwas zurückgenommen."""
+    k = style.current.me_fade
+    if k >= 1:
+        p.fillRect(r, me)
+        return
+    g = QLinearGradient(r.left(), 0, r.right(), 0)
+    end = QColor(me)
+    end.setAlpha(int(me.alpha() * k))
+    g.setColorAt(0.0, me)
+    g.setColorAt(1.0, end)
+    p.fillRect(r, QBrush(g))
 
 
 def tyre_dot(p: QPainter, compound: str, cx: float, cy: float, r: float) -> None:
@@ -493,11 +516,6 @@ def pit_badge(o: Overlay, c: CarState) -> QColor | None:
     if not k or not o.opt(f"pit_{k}"):
         return None
     return QColor(o.opt(f"pit_{k}_farbe") or "#d4ae2c")
-
-
-def ink_on(bg: QColor) -> QColor:
-    """Schrift, die auf dieser Fläche lesbar ist (dunkel auf hell, weiß auf dunkel)."""
-    return QColor("#111111") if bg.lightnessF() > 0.55 else WHITE
 
 
 SIZES = (("XS", "XS"), ("S", "S"), ("M", "M"), ("L", "L"))
@@ -1091,16 +1109,12 @@ class StandingsOverlay(Overlay):
                 self.opt("kopf_ausrichtung"), 0
             )
             hx = max(0.0, hx)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(self.bg(HDR_BG, "hell_kopf"))
-            p.drawRoundedRect(QRectF(hx, 0, hw, hh), 4 * s, 4 * s)
+            panel(p, QRectF(hx, 0, hw, hh), self.bg(HDR_BG, "hell_kopf"), s, Form.block)
             lh = hh / len(lines)
             for n, ln in enumerate(lines):
                 ly = n * lh
                 if n:
-                    p.fillRect(
-                        QRectF(hx + 6 * s, ly, hw - 12 * s, max(1.0, s)), QColor(255, 255, 255, 22)
-                    )
+                    p.fillRect(QRectF(hx + 6 * s, ly, hw - 12 * s, max(1.0, s)), TRACK)
                 if spread:
                     spread_items(p, ln, hx + 10 * s, ly, hw - 20 * s, lh)
                 else:
@@ -1138,7 +1152,7 @@ class StandingsOverlay(Overlay):
         for b, (cls, label_y, block_y, block_h, idx) in enumerate(blocks):
             self._class_label(p, cls, label_y, width)
             clip = QPainterPath()
-            clip.addRoundedRect(QRectF(0, block_y, width, block_h), 4 * s, 4 * s)
+            clip.addRoundedRect(QRectF(0, block_y, width, block_h), Form.block * s, Form.block * s)
             p.save()
             p.setClipPath(clip)
             # Feste Streifen darunter, damit beim Gleiten keine Lücken entstehen
@@ -1226,24 +1240,29 @@ class StandingsOverlay(Overlay):
         mode = style.current.class_label
         p.setPen(Qt.PenStyle.NoPen)
         if mode == "square":
-            # design_1: kleines Quadrat in Klassenfarbe, Name in Textfarbe
+            # kleines Quadrat in Klassenfarbe, Name in Textfarbe, dunkel hinterlegt
             p.setFont(ov_font(fs * 0.8, 700))
             q = 0.45 * fs
-            p.fillRect(QRectF(4 * s, y + (h - 2 * s - q) / 2, q, q), col)
-            text(p, 4 * s + q + 0.45 * fs, y, width, h - 2 * s, cls or "?", WHITE)
+            tw = QFontMetricsF(p.font()).horizontalAdvance(cls or "?")
+            chip(p, QRectF(0, y, tw + q + 0.45 * fs + 14 * s, h - 2 * s), self.bg(HDR_BG), s)
+            p.fillRect(QRectF(7 * s, y + (h - 2 * s - q) / 2, q, q), col)
+            text(p, 7 * s + q + 0.45 * fs, y, width, h - 2 * s, cls or "?", WHITE)
             return
         if mode == "text":
-            # design_2: Name in Klassenfarbe, fett und gesperrt
-            f = ov_font(fs * 0.8, 800)
+            # Name in Klassenfarbe, fett und gesperrt, dunkel hinterlegt (lesbar auf hellem Grund)
+            f = ov_font(fs * 0.8, 800, digits=False)
             f.setLetterSpacing(f.SpacingType.PercentageSpacing, 108)
             p.setFont(f)
-            text(p, 2 * s, y, width, h - 2 * s, (cls or "?").upper(), col)
+            name = (cls or "?").upper()
+            tw = QFontMetricsF(f).horizontalAdvance(name)
+            chip(p, QRectF(0, y, tw + 14 * s, h - 2 * s), self.bg(HDR_BG), s)
+            text(p, 7 * s, y, width, h - 2 * s, name, col)
             return
         p.setFont(ov_font(fs * 0.8, 600))
         tw = p.fontMetrics().horizontalAdvance(cls or "?") + 14 * s
         p.setBrush(col)
-        p.drawRoundedRect(QRectF(0, y, tw, h - 2 * s), 3 * s, 3 * s)
-        text(p, 0, y, tw, h - 2 * s, cls or "?", QColor("#111"), CENTER)
+        p.drawRoundedRect(QRectF(0, y, tw, h - 2 * s), Form.chip * s, Form.chip * s)
+        text(p, 0, y, tw, h - 2 * s, cls or "?", ink_on(col), CENTER)
         p.fillRect(QRectF(tw + 4 * s, y + h - 4 * s, width - tw - 4 * s, 2 * s), col)
 
     def _row_bg(self, k: int) -> QColor:
@@ -1252,15 +1271,17 @@ class StandingsOverlay(Overlay):
     def _paint_row(self, p: QPainter, row, y: float, k: int, cols, width: float) -> None:
         s, fs, rh = self.scale, self.fs, self.rh
         c = row.car
+        st = style.current
         gain_c, loss_c = self.col("farbe_gewinn", GAIN), self.col("farbe_verlust", LOSS)
         if c.is_player:
             p.fillRect(QRectF(0, y, width, rh), self._row_bg(k))
             me = self.bg(ME_BG, "")
             me.setAlpha(int(me.alpha() * self.opt("meine_zeile") / 100))
-            p.fillRect(QRectF(0, y, width, rh), me)
+            paint_me_bg(p, QRectF(0, y, width, rh), me)
         else:
             p.fillRect(QRectF(0, y, width, rh), self._row_bg(k))
-        pos_mode = style.current.pos
+            wash(p, QRectF(0, y, 11 * fs, rh), class_color(c.car_class), st.wash)
+        pos_mode = st.pos
         x = 0.0
         pad = 4 * s
         for name, w in cols:
@@ -1268,16 +1289,16 @@ class StandingsOverlay(Overlay):
                 p.setFont(ov_font(fs))
                 pcol = WHITE
                 if pos_mode == "filled":
-                    # design_1: ganzes Feld in Klassenfarbe, Zahl dunkel
+                    # ganzes Feld in Klassenfarbe
                     p.fillRect(QRectF(x, y, w, rh), class_color(c.car_class))
-                    pcol = QColor("#111")
+                    pcol = ink_on(class_color(c.car_class))
                 elif pos_mode == "class":
                     pcol = class_color(c.car_class)
                 elif pos_mode == "strip":
-                    # design_4: helle Spalte, Zahl fett links (Stream-Bild)
-                    p.fillRect(QRectF(x, y, w, rh), QColor(255, 255, 255, 30))
+                    # helle Spalte, Zahl fett links (Stream-Bild)
+                    p.fillRect(QRectF(x, y, w, rh), TRACK)
                     p.setFont(ov_font(fs * 1.05, 800))
-                    text(p, x + 0.35 * fs, y, w, rh, str(c.class_position), pcol)
+                    text(p, x + 0.55 * fs, y, w, rh, str(c.class_position), pcol)
                     x += w
                     continue
                 text(p, x, y, w - 0.35 * fs, rh, str(c.class_position), pcol, RIGHT)
@@ -1296,7 +1317,7 @@ class StandingsOverlay(Overlay):
                 p.setFont(ov_font(fs, 600, italic=True))
                 text(p, x, y, w - pad, rh, c.number, NUM, RIGHT)
             elif name == "name":
-                f = ov_font(fs)
+                f = ov_font(fs, digits=False)
                 p.setFont(f)
                 avail = w - pad
                 shown, over = fit_name(c.driver, avail, QFontMetricsF(f), self.name_mode)
@@ -1585,7 +1606,8 @@ class RelativeOverlay(Overlay):
         """Zeilen für Autos: fest eingestellt oder aus der Höhe, immer ungerade (ich in der Mitte)."""
         if self.fixed_k is not None:
             return 2 * self.fixed_k + 1
-        n = int((max(self.height(), 1) - self.head_h - self.foot_h) / self.rh + 0.01)
+        # 0.1 Zeile Luft: die Fensterhöhe ist auf ganze Pixel abgerundet
+        n = int((max(self.height(), 1) - self.head_h - self.foot_h) / self.rh + 0.1)
         n = max(3, min(15, n))
         return n if n % 2 else n - 1
 
@@ -1633,9 +1655,7 @@ class RelativeOverlay(Overlay):
         s, fs, rh = self.scale, self.fs, self.rh
         w = self.width()
         h = self.height()
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(self.bg(PANEL_BG, "hell_kopf"))
-        p.drawRoundedRect(QRectF(0, 0, w, h), 6 * s, 6 * s)
+        panel(p, QRectF(0, 0, w, h), self.bg(PANEL_BG, "hell_kopf"), self.scale)
         hk = SIZE_K.get(self.opt("kopf_groesse"), 1.1) / 1.1
         # Kopf: Bausteine aus den Einstellungen; beim Zuschauen zusätzlich der Fahrer
         top = self.head_h
@@ -1701,9 +1721,9 @@ class RelativeOverlay(Overlay):
             me = QColor(self.col("farbe_ich", REL_ME_BG))
             me.setAlpha(int(me.alpha() * self.opt("meine_zeile") / 100))
             p.fillRect(QRectF(0, y, w, rh), self._row_bg(slot))
-            p.fillRect(QRectF(0, y, w, rh), me)
+            paint_me_bg(p, QRectF(0, y, w, rh), me)
             paint_me_marker(p, QRectF(0, y, w, rh), s, REL_ME_BAR)
-            col = WHITE if me.lightnessF() < 0.62 or me.alpha() < 120 else QColor("#111111")
+            col = ink_on(me) if me.alpha() >= 120 else WHITE
             if self.opt("farbe_ich") is None:
                 col = WHITE
         else:
@@ -1712,39 +1732,32 @@ class RelativeOverlay(Overlay):
             col = up if e.lap_diff > 0 else (down if e.lap_diff < 0 else WHITE)
             if c.in_pits:
                 col = QColor(col.red(), col.green(), col.blue(), 140)
-        if st.rel_stripe and not c.is_player:
-            # design_1: Klassenfarbe als Streifen mit Verlauf am linken Rand
-            cc = class_color(c.car_class)
-            p.fillRect(QRectF(0, y, 0.25 * fs, rh), cc)
-            g = QLinearGradient(0.25 * fs, 0, 2.9 * fs, 0)
-            c0 = QColor(cc)
-            c0.setAlpha(115)
-            c1 = QColor(cc)
-            c1.setAlpha(0)
-            g.setColorAt(0.0, c0)
-            g.setColorAt(1.0, c1)
-            p.fillRect(QRectF(0.25 * fs, y, 2.65 * fs, rh), QBrush(g))
+        if not c.is_player:
+            wash(p, QRectF(0, y, 9 * fs, rh), class_color(c.car_class), st.wash)
+            if st.rel_stripe:  # Klassenfarbe als Streifen am linken Rand
+                p.fillRect(QRectF(0, y, 0.2 * fs, rh), class_color(c.car_class))
         pcol = col
         if st.pos == "class" and not c.is_player:
             pcol = class_color(c.car_class)
         p.setFont(ov_font(fs))
         if st.pos == "strip":
-            p.fillRect(QRectF(0, y, 2.6 * fs, rh), QColor(255, 255, 255, 30))
+            p.fillRect(QRectF(0, y, 2.6 * fs, rh), TRACK)
             p.setFont(ov_font(fs * 1.05, 800))
-            text(p, 0.4 * fs, y, 2.6 * fs, rh, str(c.class_position), pcol)
+            text(p, 0.55 * fs, y, 2.6 * fs, rh, str(c.class_position), pcol)
             p.setFont(ov_font(fs))
         else:
             text(p, 0, y, 2.6 * fs, rh, str(c.class_position), pcol, RIGHT)
         p.setFont(ov_font(fs, 600, italic=True))
         text(p, 2.9 * fs, y, 3.2 * fs, rh, f"#{c.number}", col, RIGHT)
         p.setFont(ov_font(fs))
-        logo_x = w - 4.8 * fs
+        logo_x = w - 5.5 * fs
         lic_on = self.opt("lizenz") and (c.license or c.irating)
         name_w = max(2 * fs, logo_x - 6.8 * fs - (4.4 * fs if lic_on else 0.0))
-        p.save()
-        p.setClipRect(QRectF(6.5 * fs, y, name_w, rh), Qt.ClipOperation.IntersectClip)
-        text(p, 6.5 * fs, y, name_w * 2, rh, c.driver, col)
-        p.restore()
+        p.setFont(ov_font(fs, digits=False))
+        if QFontMetricsF(p.font()).horizontalAdvance(c.driver) > name_w:
+            draw_fading_text(p, 6.5 * fs, y, name_w, rh, c.driver, col, min(1.6 * fs, name_w))
+        else:
+            text(p, 6.5 * fs, y, name_w + 2, rh, c.driver, col)
         badge = pit_badge(self, c)
         if badge is not None:
             bw = 2.4 * fs
@@ -1910,9 +1923,7 @@ class DeltaOverlay(Overlay):
             return  # noch keine gültige Runde: Delta ausblenden (Roberts Wunsch)
         fast_c = self.col("farbe_schneller", GAIN)
         slow_c = self.col("farbe_langsamer", RED)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(self.bg(PANEL_BG))
-        p.drawRoundedRect(QRectF(0, 0, w, h), 6 * s, 6 * s)
+        panel(p, QRectF(0, 0, w, h), self.bg(PANEL_BG), self.scale)
         # Höher gezogen: Inhalt mittig. Zu flach: unten wird zuerst die geschätzte Runde,
         # dann die Bestzeit ausgeblendet.
         oy = max(0.0, (h - 112 * s) / 2)
@@ -1948,8 +1959,8 @@ class DeltaOverlay(Overlay):
             )
         # Balken
         if self.opt("balken"):
-            bx, by, bw, bh = 12 * s, 48 * s, w - 24 * s, 9 * s
-            p.fillRect(QRectF(bx, by, bw, bh), QColor(255, 255, 255, 30))
+            bx, by, bw, bh = 12 * s, 47 * s, w - 24 * s, 9 * s
+            bar(p, QRectF(bx, by, bw, bh), 0, WHITE)
             mid = bx + bw / 2
             if valid:
                 frac = max(-1.0, min(1.0, d / float(self.opt("skala") or 1.0)))
@@ -1963,10 +1974,10 @@ class DeltaOverlay(Overlay):
                 secs = self.trace.sectors("field", self.field.own(st.player_id))
             else:
                 secs = self.trace.sectors("session" if mode == "best" else mode)
-            sx, sy, sg = 12 * s, 60 * s, 4 * s
+            sx, sy, sg = 12 * s, 61 * s, 4 * s
             sw = (w - 24 * s - 2 * sg) / 3
             for k, v in enumerate(secs):
-                c = QColor(255, 255, 255, 40) if v is None else (fast_c if v < 0 else slow_c)
+                c = LINE if v is None else (fast_c if v < 0 else slow_c)
                 p.fillRect(QRectF(sx + k * (sw + sg), sy, sw, 3 * s), c)
         if h < 80 * s:
             return
@@ -1981,7 +1992,7 @@ class DeltaOverlay(Overlay):
             text(p, 12 * s, 64 * s, w, 17 * s, f"{label} {fmt_lap(best)}", WHITE)
         if h < 108 * s or not self.opt("schaetzung"):
             return
-        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        p.setPen(QPen(LINE, 1))
         p.drawLine(QPointF(12 * s, 82 * s), QPointF(w - 12 * s, 82 * s))
         p.setFont(ov_font(11 * s, 700))
         text(p, 12 * s, 84 * s, w, 26 * s, "GESCHÄTZTE RUNDE", DIM)
@@ -2319,7 +2330,7 @@ class InputsOverlay(Overlay):
         # Beide Seiten: in der Mitte etwas Abstand zwischen den Hälften (wie in der Vorlage)
         mid = 3 * gap if both else 0.0
         lw = (w - gap * (n - 1) - mid) / n
-        off = QColor(255, 255, 255, 22) if self.opt("sb_aus") == "leicht" else None
+        off = TRACK if self.opt("sb_aus") == "leicht" else None
         p.setPen(Qt.PenStyle.NoPen)
         for i, c in enumerate(cols):
             lx = x + i * (lw + gap) + (mid if both and i >= n // 2 else 0.0)
@@ -2403,7 +2414,7 @@ class InputsOverlay(Overlay):
         return cols
 
     def _leds(self, p: QPainter, x: float, y: float, w: float, h: float, cols: list):
-        off = QColor(255, 255, 255, 25) if self.opt("led_aus") == "leicht" else None
+        off = TRACK if self.opt("led_aus") == "leicht" else None
         form = self.opt("led_form")
         n = len(cols)
         if form == "leiste":
@@ -2434,9 +2445,7 @@ class InputsOverlay(Overlay):
         pl = st.player
         s = self.scale
         w, h = self.width(), self.height()
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(self.bg(PANEL_BG))
-        p.drawRoundedRect(QRectF(0, 0, w, h), 6 * s, 6 * s)
+        panel(p, QRectF(0, 0, w, h), self.bg(PANEL_BG), self.scale)
         if pl is None:
             return
         rh = self.rev_h
@@ -2470,7 +2479,7 @@ class InputsOverlay(Overlay):
         gw = max(60 * s, w - gx - right - 10 * s)
         p.fillRect(QRectF(gx, gy, gw, gh), QColor(255, 255, 255, 12))
         if self.opt("gitter"):
-            p.setPen(QPen(QColor(255, 255, 255, 25), 1))
+            p.setPen(QPen(TRACK, 1))
             for q in (0.25, 0.5, 0.75):
                 p.drawLine(QPointF(gx, gy + gh * q), QPointF(gx + gw, gy + gh * q))
         if len(self._hist) >= 2:
@@ -2528,7 +2537,7 @@ class InputsOverlay(Overlay):
         if self.opt("balken"):
             for i, (v, col) in enumerate(((pl.brake, brk_c), (pl.throttle, thr_c))):
                 x = x0 + i * 22 * s
-                p.fillRect(QRectF(x, gy, 16 * s, gh - 14 * s), QColor(255, 255, 255, 25))
+                p.fillRect(QRectF(x, gy, 16 * s, gh - 14 * s), TRACK)
                 bh = (gh - 14 * s) * max(0.0, min(1.0, v))
                 p.fillRect(
                     QRectF(x, gy + gh - 14 * s - bh, 16 * s, bh),
@@ -2544,10 +2553,14 @@ class InputsOverlay(Overlay):
         # Lenkrad, Gang, Tempo, mittig in der Höhe; ist es zu flach, fällt zuerst das Lenkrad weg
         cx = x0 + (w - x0) / 2
         gear_on = self.opt("gang")
-        block = (60 * s if wheel else 0) + (66 * s if gear_on else 0)
-        oy = (h - block) / 2
+        # Höhe von Oberkante Lenkrad bis Unterkante „km/h“, alles zusammen mittig
+        k = (self.opt("lenkrad_groesse") or 100) / 100
+        top = (26 - 16 * k) * s if wheel else 0.0
+        bottom = 106 * s if gear_on else (26 + 16 * k) * s
+        if gear_on and not wheel:
+            bottom = 60 * s
+        oy = (h - (bottom - top)) / 2 - top
         if wheel:
-            k = (self.opt("lenkrad_groesse") or 100) / 100
             self._wheel(p, cx, oy + 26 * s, 15 * s * k, pl.steering, self.opt("lenkrad_form"))
             oy += 48 * s
         if not gear_on:
@@ -2785,9 +2798,7 @@ class EnergyOverlay(Overlay):
     def paint_overlay(self, p: QPainter) -> None:
         s = self.scale
         w, h = self.width(), self.height()
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(self.bg(PANEL_BG))
-        p.drawRoundedRect(QRectF(0, 0, w, h), 6 * s, 6 * s)
+        panel(p, QRectF(0, 0, w, h), self.bg(PANEL_BG), self.scale)
         y = 8 * s
         # Bausteine von oben nach unten; was nicht mehr in die Höhe passt, fällt weg
         for key in self.opt("bausteine") or ():
@@ -2805,17 +2816,13 @@ class EnergyOverlay(Overlay):
         s = self.scale
         dx = w - 340 * s  # zusätzliche Breite: Zahlen rücken nach rechts
         if self._lim() == v.kind:  # der knappere Wert bekommt den gelben Rand
-            p.fillRect(QRectF(4 * s, y, 3 * s, 30 * s), YELLOW)
+            p.fillRect(QRectF(0, y + 2 * s, 3 * s, 26 * s), ACCENT)
         label = "VE" if v.kind == "energy" else "SPRIT"
         p.setFont(ov_font(12 * s))
         text(p, 12 * s, y, 60 * s, 30 * s, label, WHITE)
         frac = v.level / v.capacity if v.capacity else 0
-        bar = 100 * s + dx
-        p.fillRect(QRectF(66 * s, y + 12 * s, bar, 6 * s), QColor(255, 255, 255, 30))
-        p.fillRect(
-            QRectF(66 * s, y + 12 * s, bar * max(0, min(1, frac)), 6 * s),
-            VE_BLUE if v.kind == "energy" else ORANGE,
-        )
+        col = VE_BLUE if v.kind == "energy" else ORANGE
+        bar(p, QRectF(66 * s, y + 12 * s, 100 * s + dx, 6 * s), frac, col)
         p.setFont(ov_font(19 * s, 700))
         val = f"{v.level * 100:.1f}" if v.kind == "energy" else f"{v.level:.1f}"
         unit = "%" if v.kind == "energy" else "L"
@@ -2841,12 +2848,15 @@ class EnergyOverlay(Overlay):
         ok = main.save_per_lap is not None and main.save_per_lap <= 0
         ok_c, lift_c = self.col("farbe_passt", GAIN), self.col("farbe_liften", RED)
         edge = ok_c if ok else lift_c
-        bg = QColor(edge)
-        bg.setAlpha(70)
         box = QRectF(10 * s, y, w - 20 * s, 84 * s)
-        p.fillRect(box, QColor(20, 24, 30, 160))
-        p.fillRect(box, bg)
-        p.fillRect(QRectF(10 * s, y, 3 * s, 84 * s), edge)
+        shape = QPainterPath()
+        shape.addRoundedRect(box, Form.block * s, Form.block * s)
+        p.save()
+        p.setClipPath(shape)
+        p.fillRect(box, QColor(0, 0, 0, 70))
+        wash(p, box, edge, 0.42)
+        p.fillRect(QRectF(box.x(), y, 3 * s, 84 * s), edge)
+        p.restore()
         k = 100 if main.kind == "energy" else 1
         u = "%" if main.kind == "energy" else " L"
         name = "VE" if main.kind == "energy" else "SPRIT"
@@ -2923,7 +2933,7 @@ class EnergyOverlay(Overlay):
     def _b_refuel(self, p: QPainter, y: float, w: float) -> None:
         """Wie viel jetzt nachtanken, um ins Ziel zu kommen (genau und mit Sicherheitsrunden)."""
         s = self.scale
-        p.fillRect(QRectF(10 * s, y, w - 20 * s, 1 * s), QColor(255, 255, 255, 40))
+        p.fillRect(QRectF(10 * s, y, w - 20 * s, 1 * s), LINE)
         p.setFont(ov_font(11 * s, 700))
         text(p, 12 * s, y + 3 * s, w * 0.5, 18 * s, "NACHTANKEN BIS ZUM ENDE", DIM)
         p.setFont(ov_font(11 * s))
@@ -2958,7 +2968,7 @@ class EnergyOverlay(Overlay):
                 text(p, x, y, cw, 24 * s, label, col, RIGHT)
             if self.opt("nt_stopps") and v.stops_needed and v.stops_needed > 1:
                 p.setFont(ov_font(10 * s))
-                text(p, 46 * s, y, 80 * s, 24 * s, f"{v.stops_needed} Stopps", RED)
+                text(p, 58 * s, y, 80 * s, 24 * s, f"{v.stops_needed} Stopps", RED)
             y += 26 * s
 
 
@@ -2966,7 +2976,6 @@ class EnergyOverlay(Overlay):
 
 # Farbe je Zeile: Rollen aus dem Style (overlay/style.py), damit sie mit umschalten
 FC_ROWS = {"Ø": RED, "QUALI": OB, "LAST": GAIN, "-1 LAP": ME_BAR}
-FC_LINE = QColor(255, 255, 255, 40)  # Trennlinie wie im Widget VE & Sprit
 
 
 class FuelCalcOverlay(Overlay):
@@ -3074,9 +3083,7 @@ class FuelCalcOverlay(Overlay):
         w, h = self.width(), self.height()
         fx = w / (self.W * s)  # gestreckte Breite: Spalten wandern mit
         # Rahmen wie die anderen Kasten-Widgets (VE & Sprit, Delta): Hintergrund des Styles
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(self.bg(PANEL_BG))
-        p.drawRoundedRect(QRectF(0, 0, w, h), 6 * s, 6 * s)
+        panel(p, QRectF(0, 0, w, h), self.bg(PANEL_BG), self.scale)
         amber = self.col("farbe_hervorhebung", ORANGE)
         warn = self.col("farbe_warnung", RED)
         head_on, cols_on, _ = self._heights()
@@ -3096,30 +3103,30 @@ class FuelCalcOverlay(Overlay):
         lw = p.fontMetrics().horizontalAdvance(lvl)
         p.setFont(ov_font(11 * s))
         text(p, 34 * s + lw, 3 * s, 20 * s, hh, "L", DIM)
-        bx, bw = 124 * s * fx, 110 * s * fx
-        by = hh / 2 - 3 * s
-        p.fillRect(QRectF(bx, by, bw, 6 * s), QColor(255, 255, 255, 30))
-        if v.capacity:
-            frac = max(0.0, min(1.0, v.level / v.capacity))
-            p.fillRect(QRectF(bx, by, bw * frac, 6 * s), ORANGE)
-            # Strich: so viel Sprit bräuchte man ab jetzt bis ins Ziel
-            if v.need_finish is not None and 0 < v.need_finish <= v.capacity:
-                mx = bx + bw * v.need_finish / v.capacity
-                p.fillRect(QRectF(mx - 1 * s, by - 3 * s, 2 * s, 11 * s), WHITE)
-        # Runden rechtsbündig, „LAPS“ direkt davor (Abstand passt bei jeder Schrift)
+        # Runden rechtsbündig, „LAPS“ direkt davor; der Balken bekommt den Platz dazwischen
         p.setFont(ov_font(15 * s, 700))
-        total = f"{v.laps_total:.2f}" if v.laps_total is not None else "–"
+        total = f"{v.laps_total:.0f}" if v.laps_total is not None else "–"
         laps = f"{v.laps_done} / ≈ {total}"
         text(p, 0, 0, w - 12 * s, hh, laps, WHITE, RIGHT)
         lw = p.fontMetrics().horizontalAdvance(laps)
         p.setFont(ov_font(11 * s))
         text(p, 0, 0, w - 18 * s - lw, hh, "LAPS", DIM, RIGHT)
-        p.fillRect(QRectF(10 * s, hh - 1 * s, w - 20 * s, 1 * s), FC_LINE)
+        lw += p.fontMetrics().horizontalAdvance("LAPS")
+        bx = 112 * s * fx
+        bw = max(20 * s, w - 32 * s - lw - bx)
+        by = hh / 2 - 3 * s
+        frac = v.level / v.capacity if v.capacity else 0.0
+        bar(p, QRectF(bx, by, bw, 6 * s), frac, ORANGE)
+        # Strich: so viel Sprit bräuchte man ab jetzt bis ins Ziel
+        if v.capacity and v.need_finish is not None and 0 < v.need_finish <= v.capacity:
+            mx = bx + bw * v.need_finish / v.capacity
+            p.fillRect(QRectF(mx - 1 * s, by - 3 * s, 2 * s, 11 * s), WHITE)
+        p.fillRect(QRectF(10 * s, hh - 1 * s, w - 20 * s, 1 * s), LINE)
 
     def _paint_body(self, p: QPainter, v, w, h, hh, fx, cols_on, amber, warn) -> None:
         s = self.scale
         # Spaltenköpfe
-        cols = [(112, "PER LAP"), (196, "LAPS REMAIN"), (276, "REFUEL"), (330, "FUEL AT END")]
+        cols = [(98, "PER LAP"), (174, "LAPS REMAIN"), (250, "REFUEL"), (321, "FUEL AT END")]
         cw = 84 * s * fx
         y = hh
         if cols_on:
@@ -3164,7 +3171,7 @@ class FuelCalcOverlay(Overlay):
         if not self.opt("box") or y + fh > h:
             return
         y += 3 * s
-        p.fillRect(QRectF(10 * s, y, w - 20 * s, 1 * s), FC_LINE)
+        p.fillRect(QRectF(10 * s, y, w - 20 * s, 1 * s), LINE)
         cy = y + fh / 2
         p.fillRect(QRectF(12 * s, cy - 4 * s, 8 * s, 8 * s), amber if v.fits else warn)
         p.setFont(ov_font(12 * s))
@@ -3178,7 +3185,7 @@ class FuelCalcOverlay(Overlay):
 
     def _row_label(self, p: QPainter, label: str, y: float, rh: float) -> None:
         """Zeilen-Kennzeichen passend zum Style, genau wie die Klassen-Köpfe der Standings:
-        design_1 kleines Quadrat, design_2 Name in Farbe, design_3 senkrechter Streifen."""
+        je nach Style kleines Quadrat, Name in Farbe oder senkrechter Streifen."""
         s = self.scale
         col = FC_ROWS.get(label, WHITE)
         mode = style.current.class_label
@@ -3214,7 +3221,7 @@ class FuelCalcOverlay(Overlay):
         p.save()
         p.setPen(QPen(QColor(255, 255, 255, 60), 1 * s))
         p.setBrush(QColor(255, 255, 255, 14))
-        p.drawRoundedRect(QRectF(x, cy - 11 * s, 30 * s, 22 * s), 3 * s, 3 * s)
+        p.drawRoundedRect(QRectF(x, cy - 11 * s, 30 * s, 22 * s), Form.chip * s, Form.chip * s)
         p.setPen(QPen(col, 2 * s))
         p.setBrush(Qt.BrushStyle.NoBrush)
         if empty:
@@ -3468,7 +3475,7 @@ class FlagsOverlay(Overlay):
             bg, fg = FLAG_COLORS.get(f.kind, (DIM, WHITE))
             p.setOpacity(self._alpha(f.kind))
             path = QPainterPath()
-            path.addRoundedRect(QRectF(0, y, w, h), 5 * s, 5 * s)
+            path.addRoundedRect(QRectF(0, y, w, h), Form.block * s, Form.block * s)
             p.save()
             p.setClipPath(path)
             ic = 42 * s
@@ -3620,7 +3627,7 @@ class TyresOverlay(Overlay):
 
     def _tcol(self, ctype: int, t: float) -> QColor:
         if self.opt("farbmodus") != "grenzen":
-            return QColor(tyre_color(ctype, t))
+            return style.soften(QColor(tyre_color(ctype, t)))
         lo, hi = self.opt("kalt_unter"), self.opt("heiss_ueber")
         if t < lo:
             return QColor(self.opt("farbe_kalt"))
@@ -3670,9 +3677,7 @@ class TyresOverlay(Overlay):
         s = self.scale
         w, h = self.width(), self.height()
         foot = 24 * s if self.opt("k_wasser_oel") else 0.0
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(self.bg(PANEL_BG))
-        p.drawRoundedRect(QRectF(0, 0, w, h), 6 * s, 6 * s)
+        panel(p, QRectF(0, 0, w, h), self.bg(PANEL_BG), self.scale)
         pad = 8 * s
         car_w = w * 0.28 if self.opt("k_umriss") else 6 * s
         tw = (w - 2 * pad - car_w) / 2
@@ -3724,9 +3729,7 @@ class TyresOverlay(Overlay):
     def _tyre(self, p: QPainter, i: int, pl, x: float, y: float, tw: float, th: float) -> None:
         s = self.scale
         ctype = pl.tyre_compound_type[i] if i < len(pl.tyre_compound_type) else 0
-        path = QPainterPath()
-        path.addRoundedRect(QRectF(x, y, tw, th), 5 * s, 5 * s)
-        p.fillPath(path, self.bg(PANEL_BG))
+        panel(p, QRectF(x, y, tw, th), self.bg(PANEL_BG), s)
 
         # Oben: drei Streifen Lauffläche (links / Mitte / rechts), Farbe nach Mischung
         m = 5 * s
@@ -3737,9 +3740,11 @@ class TyresOverlay(Overlay):
             sw = (tw - 2 * m) / 3
             p.setFont(ov_font(min(13 * s, sh * 0.62), 700))
             for k, t in enumerate(ico[:3]):
-                r = QRectF(x + m + k * sw, y + m, sw - 1 * s, sh)
+                r = QRectF(x + m + k * sw, y + m, sw - 2 * s, sh)
                 col = self._tcol(ctype, t)
-                p.fillRect(r, col)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(col)
+                p.drawRoundedRect(r, Form.chip * s, Form.chip * s)
                 text(p, r.x(), r.y(), r.width(), r.height(), self._t(t), ink_on(col), CENTER)
             body_y = y + m + sh + 4 * s
         foot_on = self.opt("druck") or self.opt("bremse")
@@ -3755,7 +3760,7 @@ class TyresOverlay(Overlay):
             rr = min(body_h, 50 * s) / 2 - 2 * s
             cx, cy = x + m + rr + 3 * s, body_y + body_h / 2
             wear = pl.tyre_wear[i] if i < len(pl.tyre_wear) else 1.0
-            pen = QPen(QColor(255, 255, 255, 40), 4 * s)
+            pen = QPen(LINE, 4 * s)
             p.setPen(pen)
             p.setBrush(Qt.BrushStyle.NoBrush)
             box = QRectF(cx - rr, cy - rr, 2 * rr, 2 * rr)
@@ -3810,7 +3815,7 @@ class TyresOverlay(Overlay):
                     tw - m,
                     foot_h,
                     f"Bremse {self._t(bt)}",
-                    QColor(brake_color(bt)),
+                    style.soften(QColor(brake_color(bt))),
                     RIGHT,
                 )
 
@@ -3912,9 +3917,7 @@ class WeatherOverlay(Overlay):
         st = self.state
         s = self.scale
         w, h = self.width(), self.height()
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(self.bg(PANEL_BG))
-        p.drawRoundedRect(QRectF(0, 0, w, h), 6 * s, 6 * s)
+        panel(p, QRectF(0, 0, w, h), self.bg(PANEL_BG), self.scale)
         on = list(self.opt("bausteine") or ())
         icol = self.col("farbe_symbole", QColor(220, 224, 230, 200))
         fs = 13 * s
@@ -3935,7 +3938,7 @@ class WeatherOverlay(Overlay):
             text(p, w - pad - vw, 0, vw + 2, top_h, val, WHITE)
             p.setFont(ov_font(fs * 0.85, 700))
             text(p, w - pad - vw - fm.horizontalAdvance(label), 0, 60 * s, top_h, label, DIM)
-        p.fillRect(QRectF(pad, top_h, w - 2 * pad, max(1.0, s)), QColor(255, 255, 255, 25))
+        p.fillRect(QRectF(pad, top_h, w - 2 * pad, max(1.0, s)), TRACK)
         # Rechts: Kompass mit Wind
         wind = "wind" in on and st.wind_speed is not None
         comp_w = 92 * s if wind else 0.0
@@ -3986,7 +3989,7 @@ class WeatherOverlay(Overlay):
             cells.append((_icon_drop, f"{st.wetness * 100:.0f} %", "NÄSSE"))
         if not cells:
             return
-        rows = 2 if len(cells) > 1 else 1
+        rows = 2 if len(cells) > 3 else 1
         ncol = (len(cells) + rows - 1) // rows
         avail = w - 2 * pad - comp_w
         cw = avail / max(1, ncol)

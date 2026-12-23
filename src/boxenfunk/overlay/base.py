@@ -11,7 +11,16 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPen, QPolygonF
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QFont,
+    QFontDatabase,
+    QLinearGradient,
+    QPainter,
+    QPen,
+    QPolygonF,
+)
 from PySide6.QtWidgets import QWidget
 
 from boxenfunk.core.tracker import SessionTracker
@@ -50,6 +59,7 @@ FONT_FILES = {
         "BarlowCondensed-ExtraBold.ttf",
     ),
 }
+_TNUM = QFont.Tag("tnum")
 _families: dict[str, str] = {}
 _font_style = "Exo2"
 _font_override: str | None = None  # Schrift eines einzelnen Widgets, nur während es zeichnet
@@ -91,12 +101,17 @@ def set_font_override(stem: str | None, narrow: bool = False) -> tuple[str | Non
     return prev
 
 
-def ov_font(px: float, weight: int = 600, italic: bool = False) -> QFont:
+def ov_font(px: float, weight: int = 600, italic: bool = False, digits: bool = True) -> QFont:
+    """Schrift des Styles. ``digits``: Ziffern gleich breit, damit Zahlen nicht zittern.
+
+    Für Namen aus, sonst rückt z. B. Inter den Bindestrich in „Jean-Baptiste“ auseinander."""
     f = QFont(font_family())
     f.setPixelSize(max(6, round(px)))
     f.setWeight(QFont.Weight(weight))
     f.setItalic(italic)
     f.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+    if digits:
+        f.setFeature(_TNUM, 1)
     if _font_narrow:
         f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, -0.02 * f.pixelSize())
     return f
@@ -130,6 +145,13 @@ LAP_UP = QColor("#ff7a62")  # Relative: Auto liegt Runden vor mir
 LAP_DOWN = QColor("#7db7ff")  # Relative: Auto liegt Runden hinter mir
 NUM = QColor("#ffffff")  # Startnummer
 STINT = QColor("#ffffff")  # Stint-Runden in den Standings
+TRACK = QColor(255, 255, 255, 30)  # leerer Teil von Balken und Ringen
+LINE = QColor(255, 255, 255, 30)  # Trennlinien
+CHIP = QColor(255, 255, 255, 28)  # kleine Kästchen im Text
+SOFT = QColor(255, 255, 255, 190)  # Beschriftungen, die gut lesbar bleiben sollen
+EDGE = QColor(255, 255, 255, 0)  # feiner Rand um jedes Widget
+ACCENT = QColor("#f5c518")  # Hervorhebung: knapper Wert, eigenes Auto
+WINDOW = QColor("#3ddc54")  # Boxenfenster in der Strategie
 THROTTLE = QColor("#3ddc54")
 BRAKE = QColor("#ff4040")
 
@@ -140,6 +162,20 @@ TYRE_COLORS = {
     "wet": QColor("#3d8bfd"),
     "inter": QColor("#3ddc84"),
 }
+
+
+# Fahrerfarben (Strategie), der Style tauscht den Inhalt aus
+DRIVERS = [QColor(c) for c in ("#4fc3f7", "#ffb21e", "#b388ff", "#7bd88f")]
+
+
+class Form:
+    """Formen des aktiven Styles (overlay/style.py), von den Zeichenhilfen unten gelesen."""
+
+    radius = 6.0  # Ecken der Kästen
+    block = 4.0  # Ecken von Kopfzeile und Zeilenblöcken
+    chip = 3.0  # Ecken kleiner Kästchen
+    sheen = 0.0  # Lichtverlauf von oben: 0 = einfarbig, 0.1 = oben 10 % heller
+    round_bars = False
 
 
 def fmt_lap(t: float | None) -> str:
@@ -473,7 +509,7 @@ class Overlay(QWidget):
     def paint_placeholder(self, p: QPainter) -> None:
         if self._locked:
             return
-        p.fillRect(self.rect(), HDR_BG)
+        panel(p, QRectF(self.rect()), HDR_BG, self.scale)
         p.setFont(ov_font(14 * self.scale))
         p.setPen(DIM)
         p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, f"{self.title}\n(wartet auf Daten)")
@@ -494,6 +530,77 @@ def text(
 ) -> None:
     p.setPen(color)
     p.drawText(QRectF(x, y, w, h), align | Qt.AlignmentFlag.AlignVCenter, s)
+
+
+def ink_on(bg: QColor) -> QColor:
+    """Schrift, die auf dieser Fläche lesbar ist (dunkel auf hell, weiß auf dunkel)."""
+    lum = 0.299 * bg.red() + 0.587 * bg.green() + 0.114 * bg.blue()
+    return QColor("#111111") if lum > 140 else QColor(WHITE)
+
+
+def _lit(color: QColor, k: float) -> QColor:
+    """Farbe um den Anteil k Richtung Weiß, Deckkraft bleibt."""
+    return QColor(
+        round(color.red() + (255 - color.red()) * k),
+        round(color.green() + (255 - color.green()) * k),
+        round(color.blue() + (255 - color.blue()) * k),
+        color.alpha(),
+    )
+
+
+def panel(p: QPainter, r: QRectF, color: QColor, s: float, radius: float | None = None) -> None:
+    """Hintergrund eines Widgets oder einer Kopfzeile in der Form des Styles."""
+    rad = (Form.radius if radius is None else radius) * s
+    brush = QBrush(color)
+    if Form.sheen:
+        g = QLinearGradient(0, r.top(), 0, r.bottom())
+        g.setColorAt(0.0, _lit(color, Form.sheen))
+        g.setColorAt(min(1.0, 48 * s / max(1.0, r.height())), color)
+        brush = QBrush(g)
+    p.setBrush(brush)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.drawRoundedRect(r, rad, rad)
+    if EDGE.alpha():
+        p.setPen(QPen(EDGE, max(1.0, s)))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), rad, rad)
+        p.setPen(Qt.PenStyle.NoPen)
+
+
+def bar(p: QPainter, r: QRectF, frac: float, color: QColor, track: bool = True) -> None:
+    """Füllstand-Balken (0 bis 1), im Style mit runden Enden."""
+    rad = min(r.width(), r.height()) / 2 if Form.round_bars else 0.0
+    p.setPen(Qt.PenStyle.NoPen)
+    if track:
+        p.setBrush(TRACK)
+        p.drawRoundedRect(r, rad, rad)
+    fw = r.width() * max(0.0, min(1.0, frac))
+    if fw <= 0:
+        return
+    p.save()
+    p.setClipRect(QRectF(r.x(), r.y(), fw, r.height()), Qt.ClipOperation.IntersectClip)
+    p.setBrush(color)
+    p.drawRoundedRect(r, rad, rad)
+    p.restore()
+
+
+def chip(p: QPainter, r: QRectF, color: QColor, s: float) -> None:
+    """Kleines Kästchen hinter einem Text."""
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(color)
+    p.drawRoundedRect(r, Form.chip * s, Form.chip * s)
+
+
+def wash(p: QPainter, r: QRectF, color: QColor, strength: float) -> None:
+    """Farbe, die von links nach rechts ausläuft (Klassenfarbe in den Zeilen)."""
+    if strength <= 0:
+        return
+    g = QLinearGradient(r.left(), 0, r.right(), 0)
+    for at, k in ((0.0, 1.0), (0.35, 0.45), (1.0, 0.0)):
+        c = QColor(color)
+        c.setAlphaF(min(1.0, strength * k))
+        g.setColorAt(at, c)
+    p.fillRect(r, QBrush(g))
 
 
 RIGHT = Qt.AlignmentFlag.AlignRight

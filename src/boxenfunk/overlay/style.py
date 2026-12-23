@@ -1,15 +1,24 @@
-"""Styles: ein Satz Farben und eine Schrift für alle Overlays, umschaltbar.
+"""Styles: Farben, Schrift und Formen für alle Overlays, umschaltbar.
 
-Vorlage sind die Style-Entwürfe aus dem Design-Thread (Projektordner design/styles.html):
-design_1 = schwarz mit kräftigen Klassenfarben (RACE.-Bilder), design_2 = durchsichtig mit
-Grün-Türkis, design_3 = unser bisheriges Aussehen. Die Namen sind Platzhalter.
+Vier Styles, jeder mit eigenem Charakter (die Schlüssel ``design_1`` … stehen in den
+Einstellungen der Nutzer und bleiben deshalb):
+
+- Langstrecke (design_1): fast schwarz, Klassenfarbe läuft von links in die Zeilen (RACE.-Bilder)
+- Türkis (design_2): durchsichtig wie Glas, Grün-Türkis, runde Formen (design_2-Vorlage)
+- Boxenfunk (design_3): Nachtblau mit Blau und Bernstein, passend zum Programmfenster
+- Stream (design_4): schwarz mit heller Platz-Spalte, eckig (Roberts Stream-Bild)
 
 Wie TinyPedal: Dort hat jedes Widget eigene Farbeinstellungen (``font_color_*``,
 ``bkg_color_*`` in den Widget-Einstellungen), Klassenfarben stehen gesammelt in
 ``classes.json``, und „Global Font Override“ setzt eine Schrift für alle Widgets auf einmal.
 Einen fertigen Style-Umschalter hat TinyPedal nicht. Boxenfunk bündelt deshalb genau diese
 Werte (Farben je Rolle, Klassenfarben, Schrift) zu einem Style, der für alle Widgets gilt.
-Feinere Farben je Widget kommen später mit den Einstellungsfenstern.
+
+Regeln, damit alle Widgets zusammenpassen:
+
+- Farben kommen nur über Rollen aus ``overlay.base`` (``PANEL_BG``, ``ACCENT`` …), nie fest im
+  Widget. Kästen, Balken und kleine Felder zeichnen ``base.panel``, ``base.bar``, ``base.chip``.
+- Grün = besser, Rot = schlechter oder reicht nicht, Lila = Bestzeit, ``ACCENT`` = Achtung.
 
 Umsetzung: Die Farben in ``overlay.base`` sind QColor-Objekte, die alle Widgets teilen.
 ``apply_style`` färbt sie an Ort und Stelle um, so zeichnet jedes Widget beim nächsten Bild
@@ -18,7 +27,7 @@ im neuen Style, ohne dass sich der Zeichen-Code ändern muss.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from PySide6.QtGui import QColor
 
@@ -35,12 +44,21 @@ class Style:
     font: str  # Dateiname-Stamm in overlay/fonts: "Exo2", "Roboto", "Inter"
     colors: dict[str, str]  # Rolle in overlay.base -> Farbe (#rrggbb oder #rrggbbaa)
     classes: dict[str, str]  # Klasse (klein) -> Farbe
+    drivers: tuple[str, str, str, str]  # Fahrerfarben in der Strategie
     # Positionszahl: plain | filled (Feld in Klassenfarbe) | class (Zahl) | strip (helle Spalte)
     pos: str = "plain"
     class_label: str = "pill"  # Klassen-Kopf: pill+Linie | square (Quadrat+Text) | text
-    rel_stripe: bool = False  # Relative: Klassenfarbe als Verlauf am linken Rand
+    wash: float = 0.0  # Klassenfarbe läuft von links in die Zeilen (Stärke 0 bis 1)
+    rel_stripe: bool = False  # Relative: Klassenfarbe als Streifen am linken Rand
     me_outline: str | None = None  # eigene Zeile mit dünnem Rahmen in dieser Farbe
-    extra: dict[str, str] = field(default_factory=dict)
+    me_fade: float = 1.0  # eigene Zeile: Deckkraft am rechten Ende (1 = überall gleich)
+    # Formen (overlay.base.Form)
+    radius: float = 6.0
+    block: float = 4.0
+    chip: float = 3.0
+    sheen: float = 0.0
+    round_bars: bool = False
+    calm: float = 1.0  # Reifen-/Bremsfarben: kleiner = weniger grell
 
 
 def _rgba(s: str) -> QColor:
@@ -51,168 +69,213 @@ def _rgba(s: str) -> QColor:
     return QColor(r, g, b, a)
 
 
-# Bisheriges Aussehen, Wert für Wert aus overlay/base.py und widgets.py übernommen
-_AKTUELL = {
-    "WHITE": "#ffffff",
-    "DIM": "#9aa3b0",
-    "GAIN": "#52e05a",
-    "LOSS": "#ff7a62",
-    "PB": "#1fbf4a",
-    "OB": "#b23cff",
-    "ME": "#1e8b96",
-    "ME_BAR": "#38c6d4",
-    "ORANGE": "#ff9f1c",
-    "RED": "#ff4040",
-    "BLUE": "#5aa9ff",
-    "VE_BLUE": "#3d8bfd",
-    "HDR_BG": "#1a1e26e1",
-    "ROW_A": "#161e2ad7",
-    "ROW_B": "#1e2634d7",
-    "ME_BG": "#1a6e78eb",
-    "GAP_BG": "#0f141cc8",
-    "PANEL_BG": "#141b26e1",
-    "FC_BG": "#0e1014e8",
-    "REL_ME_BG": "#c8a24aeb",
-    "REL_ME_BAR": "#f5c518",
-    "LAP_UP": "#ff7a62",
-    "LAP_DOWN": "#7db7ff",
-    "NUM": "#ffffff",
-    "STINT": "#ffffff",
-    "THROTTLE": "#3ddc54",
-    "BRAKE": "#ff4040",
-}
-
 STYLES: dict[str, Style] = {
     "design_1": Style(
         key="design_1",
-        name="design_1",
-        hint="Schwarz, kräftige Klassenfarben",
+        name="Langstrecke",
+        hint="Schwarz, Klassenfarben laufen in die Zeilen",
         font="Roboto",
         colors={
-            **_AKTUELL,
-            "WHITE": "#f2f3f5",
-            "DIM": "#8b8f98",
-            "GAIN": "#3ed36b",
-            "LOSS": "#ff4b4b",
-            "PB": "#3ed36b",
-            "OB": "#b25cff",
-            "ME_BAR": "#e6e8ec",
-            "ORANGE": "#ff8a1e",
-            "RED": "#ff4b4b",
-            "BLUE": "#5aa9ff",
-            "HDR_BG": "#0b0c0ff0",
-            "ROW_A": "#121318f0",
-            "ROW_B": "#0f1014f0",
-            "ME_BG": "#2a2d35f5",
-            "GAP_BG": "#0b0c0fe6",
-            "PANEL_BG": "#0b0c0ff0",
-            "FC_BG": "#0b0c0ff0",
-            "REL_ME_BG": "#2a2d35f5",
-            "REL_ME_BAR": "#e6e8ec",
-            "LAP_UP": "#ff5d5d",
-            "LAP_DOWN": "#5aa9ff",
-            "NUM": "#d9dbe0",
-            "STINT": "#f5c518",
-            "THROTTLE": "#3ed36b",
-            "BRAKE": "#ff4b4b",
+            "WHITE": "#f4f5f7",
+            "DIM": "#8f949e",
+            "GAIN": "#45d873",
+            "LOSS": "#ff5a52",
+            "PB": "#45d873",
+            "OB": "#b975ff",
+            "ME": "#5a606c",
+            "ME_BAR": "#f4f5f7",
+            "ORANGE": "#ff9a3c",
+            "RED": "#ff5248",
+            "BLUE": "#62a8ff",
+            "VE_BLUE": "#4b93ff",
+            "HDR_BG": "#0a0b0ef2",
+            "ROW_A": "#101116f0",
+            "ROW_B": "#15171df0",
+            "ME_BG": "#4d525df0",
+            "GAP_BG": "#0a0b0ecc",
+            "PANEL_BG": "#0c0d11f0",
+            "FC_BG": "#0c0d11f0",
+            "REL_ME_BG": "#4d525df0",
+            "REL_ME_BAR": "#f4f5f7",
+            "LAP_UP": "#ff7468",
+            "LAP_DOWN": "#69adff",
+            "NUM": "#a9aeb8",
+            "STINT": "#f2c230",
+            "THROTTLE": "#45d873",
+            "BRAKE": "#ff5248",
+            "TRACK": "#ffffff1f",
+            "LINE": "#ffffff1c",
+            "CHIP": "#ffffff1c",
+            "SOFT": "#ffffffb8",
+            "EDGE": "#ffffff14",
+            "ACCENT": "#f2c230",
+            "WINDOW": "#45d873",
         },
         classes={
-            "hyper": "#e8c21e",
-            "lmp2": "#2f7fd8",
-            "lmp3": "#8a4fd8",
-            "gt3": "#d81b7a",
-            "gte": "#ff8a1e",
+            "hyper": "#f0c62c",
+            "lmp2": "#3d8ef0",
+            "lmp3": "#9a62ea",
+            "gt3": "#e8357f",
+            "gte": "#ff9a3c",
         },
-        pos="filled",
+        drivers=("#5fb4ff", "#f2c230", "#c08bff", "#5fdc93"),
         class_label="square",
+        wash=0.62,
         rel_stripe=True,
-        me_outline="#e6e8ec",
+        me_outline="#f4f5f7b0",
+        me_fade=0.45,
+        radius=6.0,
+        block=4.0,
+        chip=3.0,
+        sheen=0.05,
+        calm=0.8,
     ),
     "design_2": Style(
         key="design_2",
-        name="design_2",
-        hint="Durchsichtig, Grün-Türkis",
+        name="Türkis",
+        hint="Durchsichtig wie Glas, Grün-Türkis",
         font="Inter",
         colors={
-            **_AKTUELL,
-            "WHITE": "#f4f7f8",
-            "DIM": "#93a2a8",
-            "GAIN": "#2fe08a",
-            "LOSS": "#ff4d5e",
-            "PB": "#2fe08a",
-            "OB": "#c56cff",
-            "ME_BAR": "#2fe08a",
-            "ORANGE": "#ff9f1c",
-            "RED": "#ff4d5e",
-            "BLUE": "#3ad1e8",
-            "VE_BLUE": "#3ad1e8",
-            "HDR_BG": "#04080ab8",
-            "ROW_A": "#080e10b8",
-            "ROW_B": "#131a1cbc",
-            "ME_BG": "#283234c8",
-            "GAP_BG": "#04080a8c",
-            "PANEL_BG": "#080e10b8",
-            "FC_BG": "#080e10c4",
-            "REL_ME_BG": "#283234c8",
-            "REL_ME_BAR": "#2fe08a",
-            "LAP_UP": "#ff4d5e",
-            "LAP_DOWN": "#3ad1e8",
-            "NUM": "#f4f7f8",
-            "STINT": "#f4f7f8",
-            "THROTTLE": "#2fe08a",
-            "BRAKE": "#ff4d5e",
+            "WHITE": "#f4faf9",
+            "DIM": "#9db0b0",
+            "GAIN": "#34e39a",
+            "LOSS": "#ff5f6d",
+            "PB": "#34e39a",
+            "OB": "#c983ff",
+            "ME": "#17806a",
+            "ME_BAR": "#34e39a",
+            "ORANGE": "#ffb04a",
+            "RED": "#ff5f6d",
+            "BLUE": "#45d6ea",
+            "VE_BLUE": "#45d6ea",
+            "HDR_BG": "#050b0cb4",
+            "ROW_A": "#070e10b0",
+            "ROW_B": "#0f191bb0",
+            "ME_BG": "#4a6a68e0",
+            "GAP_BG": "#04080a80",
+            "PANEL_BG": "#060d0fb8",
+            "FC_BG": "#060d0fb8",
+            "REL_ME_BG": "#4a6a68e0",
+            "REL_ME_BAR": "#34e39a",
+            "LAP_UP": "#ff8790",
+            "LAP_DOWN": "#5fd9ec",
+            "NUM": "#c9d6d6",
+            "STINT": "#f4faf9",
+            "THROTTLE": "#34e39a",
+            "BRAKE": "#ff5f6d",
+            "TRACK": "#ffffff24",
+            "LINE": "#ffffff20",
+            "CHIP": "#ffffff20",
+            "SOFT": "#ffffffc4",
+            "EDGE": "#7dffd62e",
+            "ACCENT": "#ffc857",
+            "WINDOW": "#34e39a",
         },
         classes={
-            "hyper": "#3ad1e8",
-            "lmp2": "#c56cff",
-            "lmp3": "#f0c14a",
-            "gt3": "#2fe08a",
-            "gte": "#ff9f1c",
+            "hyper": "#45d6ea",
+            "lmp2": "#c983ff",
+            "lmp3": "#ffc857",
+            "gt3": "#34e39a",
+            "gte": "#ffa04a",
         },
-        pos="class",
+        drivers=("#45d6ea", "#ffc857", "#c99bff", "#34e39a"),
         class_label="text",
+        wash=0.3,
+        pos="class",
+        me_fade=0.35,
+        radius=9.0,
+        block=7.0,
+        chip=5.0,
+        sheen=0.05,
+        round_bars=True,
+        calm=0.82,
     ),
     "design_3": Style(
         key="design_3",
-        name="design_3",
-        hint="Bisheriges Aussehen",
+        name="Boxenfunk",
+        hint="Nachtblau mit Blau und Bernstein",
         font="Exo2",
-        colors=dict(_AKTUELL),
-        classes={
-            "hyper": "#e64646",
-            "lmp2": "#468ceb",
-            "lmp3": "#aa6ee6",
-            "gt3": "#3cc86e",
-            "gte": "#f09628",
+        colors={
+            "WHITE": "#ffffff",
+            "DIM": "#9aa6b8",
+            "GAIN": "#4fdc7c",
+            "LOSS": "#ff7a66",
+            "PB": "#4fdc7c",
+            "OB": "#b983ff",
+            "ME": "#3a66b5",
+            "ME_BAR": "#ffb21e",
+            "ORANGE": "#ffa033",
+            "RED": "#ff5650",
+            "BLUE": "#6db0ff",
+            "VE_BLUE": "#4b8dff",
+            "HDR_BG": "#1a202bee",
+            "ROW_A": "#171d28e6",
+            "ROW_B": "#1d2431e6",
+            "ME_BG": "#345ca6f0",
+            "GAP_BG": "#10151ec8",
+            "PANEL_BG": "#171d28ec",
+            "FC_BG": "#171d28ec",
+            "REL_ME_BG": "#345ca6f0",
+            "REL_ME_BAR": "#ffb21e",
+            "LAP_UP": "#ff8a76",
+            "LAP_DOWN": "#8bbcff",
+            "NUM": "#c3ccd9",
+            "STINT": "#ffffff",
+            "THROTTLE": "#4fdc7c",
+            "BRAKE": "#ff5650",
+            "TRACK": "#ffffff20",
+            "LINE": "#ffffff1c",
+            "CHIP": "#ffffff1c",
+            "SOFT": "#ffffffc0",
+            "EDGE": "#ffffff1a",
+            "ACCENT": "#ffb21e",
+            "WINDOW": "#4fdc7c",
         },
+        classes={
+            "hyper": "#f0524f",
+            "lmp2": "#4a94f5",
+            "lmp3": "#b07aee",
+            "gt3": "#42cf78",
+            "gte": "#ffa033",
+        },
+        drivers=("#5cb8ff", "#ffb21e", "#b795ff", "#6fdc96"),
+        class_label="pill",
+        wash=0.16,
+        me_fade=0.55,
+        radius=8.0,
+        block=6.0,
+        chip=4.0,
+        sheen=0.07,
+        round_bars=True,
+        calm=0.8,
     ),
     # Nach Roberts Stream-Bild vom 29.11.2026: fast schwarze, leicht durchsichtige Zeilen,
     # helle Platz-Spalte links, eigene Zeile hellgrau, weiße fette Schrift, Nummern grau
     "design_4": Style(
         key="design_4",
-        name="design_4",
-        hint="Stream-Look: schwarz, helle Platz-Spalte",
+        name="Stream",
+        hint="Schwarz, helle Platz-Spalte, eckig",
         font="Inter",
         colors={
-            **_AKTUELL,
             "WHITE": "#f5f6f8",
             "DIM": "#8e939c",
             "GAIN": "#3fd46a",
-            "LOSS": "#f04848",
+            "LOSS": "#f55454",
             "PB": "#3fd46a",
             "OB": "#b25cff",
+            "ME": "#5b606b",
             "ME_BAR": "#f5f6f8",
             "ORANGE": "#f0a53a",
             "RED": "#f04848",
             "BLUE": "#4f8df5",
             "VE_BLUE": "#4f8df5",
             "HDR_BG": "#0c0d10e0",
-            "ROW_A": "#0c0d10c8",
-            "ROW_B": "#111216c8",
+            "ROW_A": "#0c0d10cc",
+            "ROW_B": "#121317cc",
             "ME_BG": "#4a4d55d8",
             "GAP_BG": "#0c0d10a0",
-            "PANEL_BG": "#0c0d10d8",
-            "FC_BG": "#0c0d10e0",
+            "PANEL_BG": "#0c0d10dc",
+            "FC_BG": "#0c0d10dc",
             "REL_ME_BG": "#4a4d55d8",
             "REL_ME_BAR": "#f5f6f8",
             "LAP_UP": "#f07a62",
@@ -220,7 +283,14 @@ STYLES: dict[str, Style] = {
             "NUM": "#9aa0aa",
             "STINT": "#f5f6f8",
             "THROTTLE": "#2fe08a",
-            "BRAKE": "#e0303f",
+            "BRAKE": "#e8384a",
+            "TRACK": "#ffffff1e",
+            "LINE": "#ffffff1e",
+            "CHIP": "#ffffff1c",
+            "SOFT": "#ffffffbe",
+            "EDGE": "#ffffff00",
+            "ACCENT": "#f0c419",
+            "WINDOW": "#3fd46a",
         },
         classes={
             "hyper": "#f0c419",
@@ -229,8 +299,13 @@ STYLES: dict[str, Style] = {
             "gt3": "#3fd46a",
             "gte": "#f0a53a",
         },
-        pos="strip",
+        drivers=("#4f8df5", "#f0c419", "#a46cf0", "#3fd46a"),
         class_label="text",
+        pos="strip",
+        radius=3.0,
+        block=2.0,
+        chip=2.0,
+        calm=0.8,
     ),
 }
 
@@ -246,7 +321,7 @@ def get(key: str | None) -> Style:
 
 
 def apply_style(key: str | None) -> Style:
-    """Style für alle Overlays setzen. Unbekannter Name = bisheriges Aussehen."""
+    """Style für alle Overlays setzen. Unbekannter Name = Boxenfunk."""
     global current
     st = get(key)
     current = st
@@ -256,8 +331,22 @@ def apply_style(key: str | None) -> Style:
             col.setRgba(_rgba(value).rgba())
     _class_colors.clear()
     _class_colors.update({k: _rgba(v) for k, v in st.classes.items()})
+    for col, value in zip(base.DRIVERS, st.drivers, strict=True):
+        col.setRgba(_rgba(value).rgba())
+    f = base.Form
+    f.radius, f.block, f.chip = st.radius, st.block, st.chip
+    f.sheen, f.round_bars = st.sheen, st.round_bars
     base.set_font_style(st.font)
     return st
+
+
+def soften(c: QColor) -> QColor:
+    """Grelle Messfarben (Reifen, Bremsen) an den Style anpassen. Der Farbton bleibt, damit
+    kalt/gut/heiß weiter so aussieht wie in TinyPedal."""
+    h, s, v, a = c.getHsv()
+    return QColor.fromHsv(
+        max(0, h), int(s * current.calm), int(v * (0.55 + 0.45 * current.calm)), a
+    )
 
 
 def class_color(cls: str) -> QColor:

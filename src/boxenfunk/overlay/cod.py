@@ -16,18 +16,32 @@ from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen
 
 from boxenfunk.core.pitloss import DoomSettings, DoomView, PitLoss, doom_view
 from boxenfunk.core.views import energy_view
-from boxenfunk.overlay.base import DIM, PANEL_BG, WHITE, Overlay, ov_font, text
+from boxenfunk.overlay.base import (
+    ACCENT,
+    CHIP,
+    DIM,
+    LOSS,
+    PANEL_BG,
+    SOFT,
+    TRACK,
+    WHITE,
+    Overlay,
+    chip,
+    ov_font,
+    panel,
+    text,
+)
 from boxenfunk.overlay.options import Opt, common_look
 from boxenfunk.overlay.style import class_color
 
 RIGHT = Qt.AlignmentFlag.AlignRight
 CENTER = Qt.AlignmentFlag.AlignHCenter
 
-LOSS_ARC = QColor(226, 73, 59, 85)  # #e2493b55
-UNC_ARC = QColor(255, 178, 30, 140)  # #ffb21e, Deckkraft .55
-RING = QColor(255, 255, 255, 34)
 FAST = QColor("#ffb4ab")  # schnellere Klasse
-ME_ROW = QColor(255, 255, 255, 31)
+
+
+def _alpha(c: QColor, a: int) -> QColor:
+    return QColor(c.red(), c.green(), c.blue(), a)
 
 
 def fmt_gap(gap: float | None, laps: int) -> str:
@@ -219,9 +233,7 @@ class DoomOverlay(Overlay):
         v = self._view
         s = self.fs
         w, h = float(self.width()), float(self.height())
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(self.bg(PANEL_BG))
-        p.drawRoundedRect(QRectF(0, 0, w, h), 0.4 * s, 0.4 * s)
+        panel(p, QRectF(0, 0, w, h), self.bg(PANEL_BG), self.scale)
         if v is None:
             p.setFont(ov_font(0.85 * s, 600))
             text(p, 0, 0, w, h, "Wartet auf die erste Runde …", DIM, CENTER)
@@ -232,7 +244,7 @@ class DoomOverlay(Overlay):
         # Kopf
         p.setFont(ov_font(0.72 * s, 600))
         lab = "IN DER BOX → RAUS AUF" if v.in_pits else "BOX JETZT → RAUS AUF"
-        text(p, padx, y, iw, 1.0 * s, lab, QColor(255, 255, 255, 190))
+        text(p, padx, y, iw, 1.0 * s, lab, SOFT)
         big = f"P{v.pos_class}"
         p.setFont(ov_font(1.9 * s, 700))
         bw = QFontMetricsF(p.font()).horizontalAdvance(big)
@@ -245,12 +257,12 @@ class DoomOverlay(Overlay):
             iw,
             1.6 * s,
             f"Klasse · P{v.pos_overall} gesamt",
-            QColor(255, 255, 255, 205),
+            SOFT,
         )
         if v.rng is not None:
             lo, hi = v.rng
             p.setFont(ov_font(0.8 * s, 600))
-            c = QColor(255, 255, 255, 205)
+            c = SOFT
             text(p, padx, y, iw, 1.1 * s, "evtl.", c, RIGHT)
             text(
                 p,
@@ -274,7 +286,7 @@ class DoomOverlay(Overlay):
         # Boxenverlust
         y = h - 0.65 * s - 1.2 * s
         p.setFont(ov_font(0.78 * s, 600))
-        c = QColor(255, 255, 255, 190)
+        c = SOFT
         src = (
             "(eigener Wert)"
             if self.opt("verlust") == "eigen"
@@ -298,7 +310,7 @@ class DoomOverlay(Overlay):
 
         ring = QRectF(cx - R, cy - R, 2 * R, 2 * R)
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(RING, 10 * k))
+        p.setPen(QPen(TRACK, 10 * k))
         p.drawEllipse(ring)
 
         def arc(f1: float, f2: float, col: QColor, width: float, cap=Qt.PenCapStyle.FlatCap):
@@ -308,9 +320,11 @@ class DoomOverlay(Overlay):
             p.setPen(pen)
             p.drawArc(ring, round((90 - (f1 % 1.0) * 360) * 16), round(-span * 360 * 16))
 
-        arc(v.ghost_frac, v.me_frac, LOSS_ARC, 10 * k)
+        arc(v.ghost_frac, v.me_frac, _alpha(LOSS, 110), 10 * k)
         if v.unc_fracs is not None:
-            arc(v.unc_fracs[0], v.unc_fracs[1], UNC_ARC, 14 * k, Qt.PenCapStyle.RoundCap)
+            arc(
+                v.unc_fracs[0], v.unc_fracs[1], _alpha(ACCENT, 140), 14 * k, Qt.PenCapStyle.RoundCap
+            )
         p.setPen(QPen(WHITE, 2 * k))
         p.drawLine(pt(0, R - 12 * k), pt(0, R + 12 * k))
         mode = self.opt("klassen") or "blass"
@@ -341,7 +355,7 @@ class DoomOverlay(Overlay):
             r.width(),
             16 * k,
             "nach dem Stopp",
-            QColor(255, 255, 255, 190),
+            SOFT,
             CENTER,
         )
         p.setFont(ov_font(11 * k, 600))
@@ -352,7 +366,7 @@ class DoomOverlay(Overlay):
             r.width(),
             15 * k,
             f"jetzt P{v.now_class}",
-            QColor(255, 255, 255, 153),
+            SOFT,
             CENTER,
         )
 
@@ -367,9 +381,7 @@ class DoomOverlay(Overlay):
             ry = y + i * rh
             dim = not r.same_class and mode == "blass" and not r.ghost
             if r.ghost:
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(ME_ROW)
-                p.drawRoundedRect(QRectF(x, ry + 0.05 * s, w, rh - 0.1 * s), 3, 3)
+                chip(p, QRectF(x, ry + 0.05 * s, w, rh - 0.1 * s), CHIP, self.scale)
             p.setOpacity(0.45 if dim else 1.0)
             cx = x + 0.35 * s + 0.275 * s
             p.setPen(Qt.PenStyle.NoPen)

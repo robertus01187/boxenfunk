@@ -12,11 +12,30 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen
+from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPainterPath, QPen
 
 from boxenfunk.core.pitloss import PitLoss
 from boxenfunk.model.race_state import SessionKind
-from boxenfunk.overlay.base import DIM, ME, PANEL_BG, WHITE, YELLOW, Overlay, ov_font, text
+from boxenfunk.overlay.base import (
+    CHIP,
+    DIM,
+    DRIVERS,
+    LINE,
+    ME,
+    PANEL_BG,
+    SOFT,
+    TRACK,
+    WHITE,
+    WINDOW,
+    YELLOW,
+    Form,
+    Overlay,
+    chip,
+    ink_on,
+    ov_font,
+    panel,
+    text,
+)
 from boxenfunk.overlay.options import Opt, common_look
 from boxenfunk.strategy.planer import PlanSettings, StrategyView, strategy_view
 from boxenfunk.strategy.stints import Stint, StintLog
@@ -25,10 +44,6 @@ RIGHT = Qt.AlignmentFlag.AlignRight
 CENTER = Qt.AlignmentFlag.AlignHCenter
 LEFT = Qt.AlignmentFlag.AlignLeft
 
-DRIVER_COLORS = ("#4fc3f7", "#ffb21e", "#b388ff", "#7bd88f")
-CHIP_BG = QColor(255, 255, 255, 28)
-SOFT = QColor(255, 255, 255, 190)
-LINE = QColor(255, 255, 255, 28)
 UNKNOWN = QColor("#7d8794")  # Stint vor dem Start von Boxenfunk
 
 BLOCKS = (
@@ -123,13 +138,14 @@ class StrategyOverlay(Overlay):
                 f"fahrer{i}",
                 f"Farbe Fahrer {i}",
                 "color",
-                c,
+                None,
                 "Fahrer",
-                hint="In der Reihenfolge, in der die Fahrer im Rennen zum ersten Mal fahren.",
+                hint="In der Reihenfolge, in der die Fahrer im Rennen zum ersten Mal fahren. "
+                "Leer = Farbe des Styles.",
             )
-            for i, c in enumerate(DRIVER_COLORS, 1)
+            for i in range(1, len(DRIVERS) + 1)
         ),
-        Opt("fenster", "Boxenfenster", "color", "#3ddc54", "Farben & Hintergrund"),
+        Opt("fenster", "Boxenfenster", "color", None, "Farben & Hintergrund"),
         Opt("jetzt", "Jetzt-Markierung", "color", "#ffffff", "Farben & Hintergrund"),
         *common_look("Farben & Hintergrund"),
     )
@@ -220,17 +236,15 @@ class StrategyOverlay(Overlay):
         names = self.log.drivers()
         if name not in names:
             return UNKNOWN
-        i = names.index(name) % len(DRIVER_COLORS)
-        return self.col(f"fahrer{i + 1}", QColor(DRIVER_COLORS[i]))
+        i = names.index(name) % len(DRIVERS)
+        return self.col(f"fahrer{i + 1}", DRIVERS[i])
 
     # -- Zeichnen --
 
     def paint_overlay(self, p: QPainter) -> None:
         s = self.fs
         w, h = float(self.width()), float(self.height())
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(self.bg(PANEL_BG))
-        p.drawRoundedRect(QRectF(0, 0, w, h), 0.375 * s, 0.375 * s)
+        panel(p, QRectF(0, 0, w, h), self.bg(PANEL_BG), self.scale)
         v = self._view
         blocks = self._blocks()
         if v is None or not blocks:
@@ -270,9 +284,12 @@ class StrategyOverlay(Overlay):
 
         p.save()
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(255, 255, 255, 20))
-        p.drawRoundedRect(bar, 3, 3)
-        p.setClipRect(bar)
+        p.setBrush(TRACK)
+        rad = max(0.25 * s * Form.chip / 3, 1.0)
+        shape = QPainterPath()
+        shape.addRoundedRect(bar, rad, rad)
+        p.drawPath(shape)
+        p.setClipPath(shape)
         for g in v.segments:
             if g.t1 <= a or g.t0 >= b:
                 continue
@@ -300,7 +317,7 @@ class StrategyOverlay(Overlay):
                 text(p, r.x(), r.y(), r.width(), r.height(), name, QColor(0, 0, 0, 205), CENTER)
             p.fillRect(QRectF(r.right() - 1, y, 2, 1.5 * s), QColor(0, 0, 0, 136))
         if v.window_t is not None and v.window_t[1] > a and v.window_t[0] < b:
-            c = self.col("fenster", QColor("#3ddc54"))
+            c = self.col("fenster", WINDOW)
             x0, x1 = px(v.window_t[0]), px(v.window_t[1])
             if x1 - x0 < 6:  # ganz kurzes Fenster trotzdem sichtbar
                 x0, x1 = x1 - 3, x1 + 3
@@ -313,7 +330,7 @@ class StrategyOverlay(Overlay):
         p.restore()
         # Beschriftung: volle Stunden (ganzes Rennen) bzw. alle 30 Minuten
         p.setFont(ov_font(0.68 * s, 600))
-        c = QColor(255, 255, 255, 166)
+        c = SOFT
         ty = y + 1.6 * s
         for label, t in self._ticks(a, b):
             tw = QFontMetricsF(p.font()).horizontalAdvance(label) + 2
@@ -337,7 +354,7 @@ class StrategyOverlay(Overlay):
         s = self.fs
         self._label(p, x, y, w, 1.8 * s, "Nächster Stopp")
         p.setFont(ov_font(1.45 * s, 700))
-        col = self.col("fenster", QColor("#3ddc54"))
+        col = self.col("fenster", WINDOW)
         if v.window is None:
             text(p, x, y, w, 1.8 * s, "keiner nötig", col, RIGHT)
             p.setFont(ov_font(0.9 * s, 600))
@@ -384,9 +401,7 @@ class StrategyOverlay(Overlay):
             cw = wa + wb + 0.8 * s
             if cx + cw > x + w + 1:
                 break
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(CHIP_BG)
-            p.drawRoundedRect(QRectF(cx, y + 1.65 * s, cw, 1.2 * s), 3, 3)
+            chip(p, QRectF(cx, y + 1.65 * s, cw, 1.2 * s), CHIP, self.scale)
             p.setFont(f1)
             text(p, cx + 0.4 * s, y + 1.65 * s, wa + 2, 1.2 * s, a, WHITE)
             p.setFont(f2)
@@ -410,7 +425,7 @@ class StrategyOverlay(Overlay):
         tw = QFontMetricsF(small).horizontalAdvance(tail)
         text(p, x, y, w - tw - 2, 1.4 * s, f"P{r.pos_class}", WHITE, RIGHT)
         p.setFont(small)
-        text(p, x, y, w, 1.4 * s, tail, QColor(255, 255, 255, 178), RIGHT)
+        text(p, x, y, w, 1.4 * s, tail, SOFT, RIGHT)
         # Reihe: Auto davor – Abstand – Du – Abstand – Auto dahinter
         me = next((i for i, q in enumerate(r.rows) if q.ghost), None)
         if me is None:
@@ -433,10 +448,9 @@ class StrategyOverlay(Overlay):
             if cx + tw > x + w + 1:
                 break
             if kind != "gap":
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(ME if kind == "me" else CHIP_BG)
-                p.drawRoundedRect(QRectF(cx, y + 1.6 * s, tw, 1.3 * s), 3, 3)
-            c = WHITE if kind != "gap" else QColor(255, 255, 255, 178)
+                r_ = QRectF(cx, y + 1.6 * s, tw, 1.3 * s)
+                chip(p, r_, ME if kind == "me" else CHIP, self.scale)
+            c = SOFT if kind == "gap" else ink_on(ME) if kind == "me" else WHITE
             text(p, cx + pad, y + 1.6 * s, tw + 2, 1.3 * s, t, c)
             cx += tw + 0.5 * s
 
@@ -481,7 +495,7 @@ class StrategyOverlay(Overlay):
                 WHITE,
             )
             p.setFont(ov_font(0.75 * s, 600))
-            text(p, x, ry, w - tw - 0.6 * s, 1.4 * s, "gefahren", QColor(255, 255, 255, 178), RIGHT)
+            text(p, x, ry, w - tw - 0.6 * s, 1.4 * s, "gefahren", SOFT, RIGHT)
 
     def _p_left(self, p: QPainter, x, y, w, v: StrategyView) -> None:
         s = self.fs
@@ -494,5 +508,5 @@ class StrategyOverlay(Overlay):
             p.setFont(ov_font(0.78 * s, 600))
             what = "% VE" if v.kind == "energy" else "% Tank"
             tip = f"−{_num(v.save_per_lap * 100, 2)} {what} pro Runde = 1 Stopp weniger"
-            col = self.col("fenster", QColor("#3ddc54"))
+            col = self.col("fenster", WINDOW)
             text(p, x, y, w - nw - 0.7 * s, 1.8 * s, tip, col, RIGHT)

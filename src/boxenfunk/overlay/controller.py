@@ -651,7 +651,7 @@ class Controller(QObject):
         self._save()
 
     def apply_stream_look(self) -> None:
-        """Alles wie im Stream-Bild einrichten: Style design_4, Kopfzeilen, Spalten, Lizenz,
+        """Alles wie im Stream-Bild einrichten: Style „Stream“, Kopfzeilen, Spalten, Lizenz,
         Schaltblitze und Wetter an und so angeordnet wie im Bild (Standings oben
         links, Inputs unten links, Wetter und Relative unten rechts). Gilt für
         LMU und iRacing in allen Situationen außer Garage."""

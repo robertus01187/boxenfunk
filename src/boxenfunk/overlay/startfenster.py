@@ -42,6 +42,7 @@ from boxenfunk.overlay import style as style_mod
 from boxenfunk.overlay.anim import KINDS as ANIM_KINDS
 from boxenfunk.overlay.anim import TEMPOS as ANIM_TEMPOS
 from boxenfunk.overlay.anim_preview import AnimPreview
+from boxenfunk.overlay.stilkarten import StyleCards
 from boxenfunk.overlay.style import class_color
 
 if TYPE_CHECKING:
@@ -101,6 +102,10 @@ QPushButton:hover { border-color:#6f9fd6; }
 QPushButton:disabled { color:#6b717b; }
 QFrame#side QPushButton#pri, QPushButton#pri { background:#4a6fb3; border-color:#4a6fb3; padding:9px 12px; font-size:14px; }
 QFrame#side QPushButton#pri:checked, QPushButton#pri:checked { background:#ffb21e; border-color:#ffb21e; color:#111; }
+QToolButton#stylecard { background:#23262c; border:2px solid #3a3f48; border-radius:8px;
+  padding:6px; font-weight:600; }
+QToolButton#stylecard:hover { border-color:#6f9fd6; }
+QToolButton#stylecard:checked { border-color:#ffb21e; }
 QPushButton#sm { padding:4px 9px; font-size:12px; }
 QPushButton#sit { padding:0; min-width:22px; max-width:22px; min-height:20px; max-height:20px;
   font-size:11px; font-weight:700; border-radius:3px; background:rgba(255,255,255,13); color:rgba(255,255,255,85);
@@ -330,6 +335,16 @@ class WidgetThumb(QWidget):
         self._txt(p, x0, 52, 150, 14, "≈ 52 s", base.WHITE, 10, r, 700)
         self._txt(p, x0 + 6, 67, 80, 14, "DANACH", base.DIM, 8)
         self._txt(p, x0, 67, 150, 14, "P11", base.WHITE, 10, r, 700)
+
+    def _wetter(self, p: QPainter, w, h) -> None:
+        x0 = w / 2 - 78
+        self._panel(p, x0, 22, 156, 52)
+        self._txt(p, x0 + 8, 26, 100, 16, "Bewölkt", base.WHITE)
+        self._txt(p, x0, 26, 148, 16, "GRIP HOCH", base.DIM, 8, Qt.AlignmentFlag.AlignRight)
+        for i, (val, lab) in enumerate((("26°", "LUFT"), ("32°", "STRECKE"), ("0 %", "NÄSSE"))):
+            x = x0 + 8 + i * 48
+            self._txt(p, x, 42, 46, 16, val, base.WHITE, 11, bold=700)
+            self._txt(p, x, 57, 46, 12, lab, base.DIM, 7)
 
     def _reifen(self, p: QPainter, w, h) -> None:
         x0 = w / 2 - 50
@@ -658,20 +673,23 @@ def _settings_page(ctl: Controller) -> QWidget:
     # Aussehen
     g = QGroupBox("Aussehen")
     gl = QVBoxLayout(g)
-    row = QHBoxLayout()
-    row.addWidget(_lab("Style"))
-    ctl.style_box = QComboBox()
+    ctl.style_box = QComboBox(g)  # merkt sich die Auswahl; zu sehen sind die Karten darunter
+    ctl.style_box.hide()
     for key in style_mod.ORDER:
         st = style_mod.STYLES[key]
         ctl.style_box.addItem(f"{st.name} – {st.hint}", key)
     ctl.style_box.setCurrentIndex(max(0, ctl.style_box.findData(style_mod.current.key)))
     ctl.style_box.currentIndexChanged.connect(ctl._set_style)
-    row.addWidget(ctl.style_box, 1)
-    gl.addLayout(row)
-    gl.addWidget(_hint("Farben und Schrift für alle Overlays. Wirkt sofort."))
+    cards = StyleCards()
+    cards.select(style_mod.current.key)
+    cards.chosen.connect(lambda k: ctl.style_box.setCurrentIndex(ctl.style_box.findData(k)))
+    ctl.style_box.currentIndexChanged.connect(lambda _i: cards.select(ctl.style_box.currentData()))
+    ctl.style_cards = cards
+    gl.addWidget(cards)
+    gl.addWidget(_hint("Farben, Schrift und Formen für alle Overlays. Wirkt sofort."))
     b = QPushButton("Stream-Look übernehmen")
     b.setToolTip(
-        "Richtet alles wie in deinem Stream-Bild ein: Style design_4, Kopfzeilen und Spalten von "
+        "Richtet alles wie in deinem Stream-Bild ein: Style „Stream“, Kopfzeilen und Spalten von "
         "Standings und Relative, Lizenz-Kästchen, Schaltblitze und Wetter an und so "
         "angeordnet wie im Bild. Für LMU und iRacing, alle Situationen außer Garage. "
         "Deine anderen Einstellungen bleiben."
