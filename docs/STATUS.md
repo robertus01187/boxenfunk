@@ -2,7 +2,7 @@
 
 > Einzige Wahrheitsquelle zwischen Threads. Am Ende jedes Threads aktualisieren.
 
-**Stand:** 2026-11-29 · **Version:** 0.10.0 (Widget Circle of Doom) · **Letzter Thread:** Circle of Doom einbauen
+**Stand:** 2026-12-22 · **Version:** 0.11.0 (Renningenieur, Strategie, robuster) · **Letzter Thread:** Projekt verbessern
 
 ## Erledigt
 - T0 (abgenommen: exe startet beim Nutzer, Fenster erscheint): Repo-Gerüst, `pyproject.toml`, Ordnerstruktur, leere Qt-App (Statusfenster, `--version`,
@@ -58,6 +58,15 @@
   für die Anordnung wie im Entwurf. Nicht gebaut: Situation-Vorgaben aus dem Entwurf (Quali:
   Tanken „nur bis Ziel“), Strafen (Drive-Through/Stop&Go).
 
+- Robustheit, Strategie, Renningenieur (v0.11.0, Branch `claude/project-thread-5q02fj`):
+  `overlay/protokoll.py` (Protokoll `boxenfunk.log`), `overlay/einzelstart.py`, `overlay/tray.py`,
+  `SimStatusProbe` in `adapters/iracing/sdk.py`. Strategie: `strategy/stints.py`,
+  `strategy/planer.py`, Widget `overlay/strategie.py`. Renningenieur (T8a): `engineer/sammler.py`
+  (auch live im Controller), `bericht.py` (Datenpaket), `seite.html` (Vorlage), `lesen.py`
+  (eigener Prozess `--auswerten`), Fenster `overlay/renningenieur.py`. Geprüft mit der
+  8h-Aufnahme und dem iRacing-Rennen. **Ungetestet im laufenden Spiel:** Einfrieren unter Windows
+  behoben?, Symbol neben der Uhr/Autostart, Strategie live, Renningenieur „Laufendes Rennen“.
+
 ## Entscheidungen
 | ID | Entscheidung | Status |
 |---|---|---|
@@ -67,25 +76,20 @@
 | D4 | Repo öffentlich | ✅ (Nutzer hat es öffentlich angelegt) |
 
 ## Nächster Schritt
-- **T1-Abnahme:** Nutzer nimmt R0 (Practice, 5–10 Runden) auf und lädt sie hoch → mit
-  `pruefen --json` auswerten, offene Prüfpunkte in ADR-002 abhaken (VE-Einheit, Gegner-VE, `forced`).
-- R1 (8h Bahrain, 14./15.11.2026) aufnehmen.
-- Danach T2 (Adapter + RaceState; ReplayAdapter baut auf `recorder/delta.py` + `files.read_lines` auf).
+- Rückmeldung zu 0.11.0 aus einem echten Rennen (am besten mit Boxenstopp und Aufnahme).
+- Strategie-Aussehen: Entwurf gefiel dem Nutzer noch nicht ganz, er sagt, was anders soll.
+- Danach: Wetter-Vorhersage, Renningenieur online/teilen (T8c), Sprachansagen (T9).
 
 ## Offene Punkte
-- Name „Boxenfunk“ behalten?
-- Hotkey/Lenkradknopf zum Ein-/Ausblenden
-- 8h-Rennen allein oder mit Fahrerwechseln?
+- iRacing: noch keine Aufnahme mit Boxenstopp oder Fahrerwechsel.
 
 ## Hinweise für Claude
 - Diese Session darf keine Tags pushen und keine Releases per API anlegen → Releases entstehen nur über release.yml beim Push nach main.
 - Nutzer ist kein Programmierer: einfache Sprache, keine Fachbegriffe.
 
 ## Technische Schulden
-- Prototyp: keine Einstellungsfenster je Widget, kein Hotkey, keine Presets je Spiel, nur LMU.
-  Relative-Abstand wie TinyPedal aus der Differenz von mTimeIntoLap (seit 0.3.4).
+- Relative-Abstand wie TinyPedal aus der Differenz von mTimeIntoLap (seit 0.3.4).
   Live-Quelle baut pro Abfrage den kompletten Snapshot (ca. 3 ms bei 20 Hz), später gezielter lesen.
-- iRacing-Recorder: noch keine echte Aufnahme geprüft.
 - Recorder-Fenster: Status als neue Zeile alle 10 s (kein schönes Live-Feld).
 - exe ist nicht signiert (SmartScreen-Warnung).
 - `--onefile` startet etwas langsamer (Entpacken); ggf. später `--onedir`.

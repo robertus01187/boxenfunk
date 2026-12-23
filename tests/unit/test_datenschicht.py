@@ -390,7 +390,7 @@ def test_teamcar_follows_last_own_car_when_spectating():
     tc = TeamCar()
     assert tc.apply(state(None)).player_id is None  # noch nie selbst gefahren
     tc.apply(state("9"))
-    assert tc.to_cfg() == {"id": "9", "team": "Team A"}
+    assert tc.to_cfg() == {"id": "9", "team": "Team A", "sim": "LMU"}
     st = tc.apply(state(None))
     assert st.spectating and st.player_id == "9" and st.player_car().is_player
     # nach Neustart aus der Einstellung, Hand-Auswahl geht vor

@@ -69,6 +69,7 @@ WIDGET_INFO = {
     "reifen": "Temperatur, Abnutzung, Druck",
     "wetter": "Himmel, Temperaturen, Wind, Grip",
     "cod": "Platz nach dem Boxenstopp",
+    "strategie": "Boxenfenster, Stopps, Fahrerplan",
 }
 
 START_STYLE = """
@@ -303,6 +304,33 @@ class WidgetThumb(QWidget):
         self._txt(p, x0 + 76, 36, 60, 24, "P7", base.WHITE, 16, bold=700)
         self._txt(p, x0 + 76, 60, 60, 14, "−2,4 s", base.WHITE, 9)
 
+    def _strategie(self, p: QPainter, w, h) -> None:
+        x0 = w / 2 - 78
+        self._panel(p, x0, 12, 156, 72)
+        stints = (
+            ("#4fc3f7", 38, 130),
+            ("#ffb21e", 38, 255),
+            ("#b388ff", 36, 110),
+            ("#4fc3f7", 32, 110),
+        )
+        x = x0 + 6
+        for c, bw, a in stints:
+            col = QColor(c)
+            col.setAlpha(a)
+            p.fillRect(QRectF(x, 18, bw - 1, 13), col)
+            x += bw
+        p.fillRect(QRectF(x0 + 62, 17, 2, 15), base.WHITE)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor("#3ddc54"), 1.5))
+        p.drawRect(QRectF(x0 + 72, 18, 12, 13))
+        self._txt(p, x0 + 6, 36, 80, 14, "STOPP", base.DIM, 8)
+        r = Qt.AlignmentFlag.AlignRight
+        self._txt(p, x0, 35, 150, 16, "Runde 23–26", QColor("#3ddc54"), 11, r, 700)
+        self._txt(p, x0 + 6, 52, 80, 14, "STANDZEIT", base.DIM, 8)
+        self._txt(p, x0, 52, 150, 14, "≈ 52 s", base.WHITE, 10, r, 700)
+        self._txt(p, x0 + 6, 67, 80, 14, "DANACH", base.DIM, 8)
+        self._txt(p, x0, 67, 150, 14, "P11", base.WHITE, 10, r, 700)
+
     def _reifen(self, p: QPainter, w, h) -> None:
         x0 = w / 2 - 50
         self._panel(p, x0, 14, 100, 68)
@@ -428,8 +456,11 @@ def build(ctl: Controller) -> QWidget:
     sl.addWidget(gstat)
 
     eng = QPushButton("Renningenieur")
-    eng.setEnabled(False)
-    eng.setToolTip("Die Renningenieur-Seite für Teamrennen kommt später (W-45).")
+    eng.setToolTip(
+        "Rennen als Seite im Browser auswerten: Stints, Fahrer, Rundenzeiten, Verbrauch, Boxenstopps"
+    )
+    eng.clicked.connect(ctl.open_engineer)
+    ctl.engineer_btn = eng
     sl.addWidget(eng)
     ctl.move_btn = QPushButton("Overlay verschieben")
     ctl.move_btn.setObjectName("pri")
@@ -446,7 +477,7 @@ def build(ctl: Controller) -> QWidget:
     shell.addWidget(ctl.pages, 1)
 
     _build_dialogs(ctl, w)
-    w.resize(1020, 700)
+    w.resize(1130, 760)  # breit genug für drei Kacheln nebeneinander
     return w
 
 
@@ -553,7 +584,7 @@ def _widgets_page(ctl: Controller) -> QWidget:
             "hinter dem Spiel. „Overlay verschieben“ drücken, Widgets mit der Maus ziehen und an der "
             "gelben Ecke unten rechts größer oder kleiner ziehen. Spaltenbreiten der Standings: im "
             "Verschiebe-Modus auf den Bleistift oben rechts klicken. Dieses Fenster schließen = "
-            "Boxenfunk beenden."
+            "Boxenfunk beenden; verkleinern lässt es weiterlaufen."
         )
     )
     lay.addStretch(1)
@@ -699,13 +730,28 @@ def _settings_page(ctl: Controller) -> QWidget:
     ctl.auto_update_cb.setChecked(bool(ctl.cfg.get("update_auto", True)))
     ctl.auto_update_cb.toggled.connect(ctl._set_auto_update)
     gl.addWidget(ctl.auto_update_cb)
-    ctl.autostart_cb = QCheckBox("Mit Windows starten (wartet im Hintergrund auf LMU)")
+    ctl.autostart_cb = QCheckBox(
+        "Mit Windows starten (wartet unsichtbar auf dein Spiel, Symbol neben der Uhr)"
+    )
     ctl.autostart_cb.setChecked(system.autostart_enabled())
     ctl.autostart_cb.setEnabled(system.autostart_possible())
     if not system.autostart_possible():
         ctl.autostart_cb.setToolTip("Geht nur mit der Boxenfunk.exe unter Windows.")
     ctl.autostart_cb.toggled.connect(ctl._set_autostart)
     gl.addWidget(ctl.autostart_cb)
+    row = QHBoxLayout()
+    b = QPushButton("Widget-Positionen zurücksetzen")
+    b.setToolTip(
+        "Stellt alle Widgets der gerade aktiven Voreinstellung wieder an ihren Startplatz und auf "
+        "normale Größe, z. B. wenn du eins nicht mehr findest."
+    )
+    b.clicked.connect(ctl.reset_positions)
+    row.addWidget(b, 1)
+    b = QPushButton("Fehlerprotokoll öffnen")
+    b.setToolTip("Öffnet den Ordner mit boxenfunk.log. Die Datei hilft bei der Fehlersuche.")
+    b.clicked.connect(ctl._open_log)
+    row.addWidget(b)
+    gl.addLayout(row)
     gl.addWidget(
         _hint(
             "Im Logo-Ordner liegen deine Herstellerlogos, eine Datei pro Marke (z. B. porsche.png)."

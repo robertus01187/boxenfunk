@@ -112,6 +112,17 @@ def speed_kmh(vel: dict[str, float] | None) -> float:
     return 3.6 * math.sqrt(sum((vel.get(k) or 0.0) ** 2 for k in ("x", "y", "z")))
 
 
+def _energy(v: Any, car_class: str) -> float | None:
+    """VE als Anteil 0–1. LMP2 & Co. fahren ohne VE, LMU meldet für sie 0: dann ``None``.
+
+    Hypercar und GT3 behalten die 0 (VE wirklich leer)."""
+    f = _num(v)
+    if f is None or f > 0:
+        return f
+    cls = car_class.upper()
+    return f if "HYPER" in cls or "GT3" in cls else None
+
+
 def _car(cid: str, c: dict[str, Any]) -> CarState:
     s = c.get("s", {})
     v = c.get("v", {})
@@ -145,7 +156,7 @@ def _car(cid: str, c: dict[str, Any]) -> CarState:
         finished=fin == 1,
         dnf=fin in (2, 3),
         start_position=(s.get("mQualification") or None),
-        energy=_num(v.get("mVirtualEnergy")),
+        energy=_energy(v.get("mVirtualEnergy"), s.get("mVehicleClass", "")),
         fuel=_num(v.get("mFuel")),
         fuel_capacity=_num(v.get("mFuelCapacity")),
         tyre_compound=v.get("mFrontTireCompoundName", "") or "",
@@ -198,7 +209,7 @@ def _player(c: dict[str, Any]) -> PlayerState:
         delta_best=_num(v.get("mDeltaBest")),
         lap_time_current=(now - lap_start) if now is not None and lap_start is not None else None,
         lap_invalid=bool(v.get("mLapInvalidated")),
-        energy=_num(v.get("mVirtualEnergy")),
+        energy=_energy(v.get("mVirtualEnergy"), s.get("mVehicleClass", "")),
         fuel=_num(v.get("mFuel")),
         fuel_capacity=_num(v.get("mFuelCapacity")),
         tyre_wear=[_num(w.get("mWear")) or 0.0 for w in wheels],

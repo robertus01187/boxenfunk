@@ -18,6 +18,7 @@ Beste im Feld: Boxenfunk zeichnet auch die Runden der anderen Autos deiner Klass
 from __future__ import annotations
 
 from bisect import bisect_left
+from operator import itemgetter
 
 MIN_STEP = 10.0  # m zwischen zwei Messpunkten (TinyPedal minimum_delta_distance)
 TELEPORT = 100.0  # m Sprung = zurückgesetzt, Runde verwerfen
@@ -30,8 +31,7 @@ def interp(trace: list[tuple[float, float]], dist: float) -> float | None:
     """Zeit der gespeicherten Runde an der Stelle ``dist``."""
     if len(trace) < 2:
         return None
-    dists = [d for d, _ in trace]
-    i = bisect_left(dists, dist)
+    i = bisect_left(trace, dist, key=itemgetter(0))
     if i <= 0:
         return trace[0][1]
     if i >= len(trace):

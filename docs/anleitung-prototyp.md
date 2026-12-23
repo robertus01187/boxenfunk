@@ -1,9 +1,8 @@
 # Anleitung: Overlay-Prototyp in Le Mans Ultimate ausprobieren
 
 Ab Version 0.3.0 zeigt `Boxenfunk.exe` die ersten Overlays live über LMU:
-**Standings, Relative, Delta, Inputs, VE & Sprit, Sprit-Rechner und Flaggen**. Das ist ein Prototyp: Aussehen nach den
-Entwürfen aus dem Design-Thread, aber noch ohne Einstellungsfenster je Widget, ohne Taste zum
-Ein-/Ausblenden und nur für LMU.
+**Standings, Relative, Delta, Inputs, VE & Sprit, Sprit-Rechner und Flaggen**. Inzwischen gibt es
+mehr Widgets, eigene Einstellungen je Widget und Unterstützung für iRacing (siehe unten).
 
 ## Einmalig vorbereiten
 
@@ -51,9 +50,24 @@ Ein-/Ausblenden und nur für LMU.
 8. **Einstellungen:** **Style** (design_1, design_2, design_3 = bisheriges Aussehen) für alle
    Overlays, **Beim Zuschauen folgen** (welchem Auto die Overlays folgen, wenn ein Teamkollege
    fährt), **Aufnahme**, **Nach Update suchen**, **Logo-Ordner**, automatische Update-Suche und
-   **Mit Windows starten** (Boxenfunk startet dann verkleinert und wartet auf LMU).
+   **Mit Windows starten** (Boxenfunk startet dann unsichtbar, nur
+   als Symbol neben der Uhr; Klick darauf öffnet das Fenster).
 9. **Zuschauen:** Fährt ein Teamkollege, folgen Standings, Relative, VE und Flaggen automatisch dem Auto, in dem du zuletzt gesessen hast. Delta, Inputs, Sprit-Rechner und Reifen sind dann aus, weil LMU diese Werte beim Zuschauen nicht liefert.
 10. **Beenden:** Startfenster schließen.
+
+## Renningenieur (ab 0.11.0)
+
+Im Startfenster unten links auf **„Renningenieur“** klicken, ein Rennen auswählen und **„Seite
+öffnen“** drücken. Eine lange Aufnahme (8 Stunden) braucht ungefähr eine Minute, dann öffnet sich die
+Seite im Browser. Sie zeigt Stints und Fahrer, Rundenzeiten, Verbrauch, Boxenstopps, Platz im
+Rennverlauf und Varianten für den Rest. Sie wird neben der Aufnahme gespeichert. Mit „Andere
+Aufnahme …“ geht auch die Aufnahme eines Teamkollegen. Läuft gerade ein Rennen, steht es ganz oben
+in der Liste; die Seite zeigt dann den Stand von eben.
+
+## Wenn etwas nicht stimmt (ab 0.11.0)
+
+- Widget verschwunden: Einstellungen → **„Widget-Positionen zurücksetzen“**.
+- Etwas geht nicht: Einstellungen → **„Fehlerprotokoll öffnen“** und mir die Datei schicken.
 
 ## Neue Version holen
 
@@ -95,6 +109,9 @@ Spiels vergleichen. Siehst du etwas Falsches, merk dir grob die Uhrzeit oder mac
   Runde der Strecke, weißer Punkt = du, gestrichelt = du nach dem Stopp. Anzeige „Kreis + Liste“,
   „Nur Kreis“ oder „Nur Liste“. Den Boxenverlust lernt Boxenfunk bei deinen Stopps (bis dahin
   steht unten „Startwert“), oder du trägst unter „Rechnung“ einen eigenen Wert ein.
+- **Strategie** (ab 0.11.0, erst aus): Zeitleiste aller Stints (gestreift = geplant), nächster Stopp
+  als Rundenfenster, Standzeit mit Tanken/Reifen/Fahrer, Platz nach dem Stopp, Fahrzeit je Fahrer
+  und übrige Stopps. Lernt die Zeiten aus euren Stopps und braucht ein paar Runden.
 - **Stream-Look:** Einstellungen → „Stream-Look übernehmen“. Ein Klick stellt alles wie im
   Stream-Bild ein (Style design_4, Kopfzeilen, Lizenz, Schaltblitze, Wetter, Anordnung).
   Einzeln geht es auch: Style „design_4“, Standings → Bearbeiten → Kopfzeile 2 usw.

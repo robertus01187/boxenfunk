@@ -26,18 +26,21 @@ class TeamCar:
         saved = saved or {}
         self.car_id: str | None = saved.get("id")  # zuletzt selbst gefahren
         self.team: str = saved.get("team", "")
+        self.sim: str = saved.get("sim", "")  # Slot-IDs gelten nur im selben Spiel
         self.manual: str | None = None  # von Hand gewählt (gilt nur bis zum Neustart)
         self.changed = False  # gemerktes Auto hat sich geändert → speichern
 
     def to_cfg(self) -> dict:
-        return {"id": self.car_id, "team": self.team}
+        return {"id": self.car_id, "team": self.team, "sim": self.sim}
 
     def apply(self, st: RaceState) -> RaceState:
         """Setzt beim Zuschauen das Teamauto als „mein Auto“ und markiert ``st.spectating``."""
         me = st.player_car()
         if me is not None:
-            if (me.car_id, me.team) != (self.car_id, self.team):
-                self.car_id, self.team = me.car_id, me.team
+            if st.spectating:  # iRacing kennt dein Teamauto selbst, auch beim Zuschauen
+                return self._follow(st, me)
+            if (me.car_id, me.team, st.sim) != (self.car_id, self.team, self.sim):
+                self.car_id, self.team, self.sim = me.car_id, me.team, st.sim
                 self.changed = True
             return st
         target = self.manual or self.car_id
@@ -47,9 +50,23 @@ class TeamCar:
         if car is None:
             return st
         # Automatisch nur, wenn der Slot noch zum selben Team gehört (andere Session/Server)
-        if not self.manual and self.team and car.team != self.team:
+        if not self.manual and (
+            (self.sim and self.sim != st.sim) or (self.team and car.team != self.team)
+        ):
             return st
+        self._select(st, car)
+        return st
+
+    def _follow(self, st: RaceState, me: CarState) -> RaceState:
+        """Von Hand gewähltes Auto statt des eigenen (nur solange du zuschaust)."""
+        car = next((c for c in st.cars if c.car_id == self.manual), None)
+        if car is not None and car is not me:
+            me.is_player = False
+            self._select(st, car)
+        return st
+
+    @staticmethod
+    def _select(st: RaceState, car: CarState) -> None:
         st.player_id = car.car_id
         st.spectating = True
         car.is_player = True  # Zeile hervorheben und in die Mitte setzen wie beim eigenen Auto
-        return st

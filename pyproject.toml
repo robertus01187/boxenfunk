@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "boxenfunk"
-version = "0.10.0"
+version = "0.11.0"
 description = "Sim-Racing-Overlay mit Strategie-Rechner für Le Mans Ultimate und iRacing"
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -41,6 +41,7 @@ boxenfunk-iracing-recorder = "boxenfunk.recorder.iracing_recorder:main"
 packages = ["src/boxenfunk"]
 
 [tool.pytest.ini_options]
+markers = ["mit_fehler: Test löst absichtlich einen Fehler aus"]
 testpaths = ["tests"]
 addopts = "-ra"
 qt_api = "pyside6"
